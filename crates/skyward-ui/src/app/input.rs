@@ -4,12 +4,19 @@
 use super::*;
 
 impl App {
-    /// An existing cue uses the original click on phones without profiles.
+    /// Phones without haptic profiles still use the original click for touch
+    /// feedback; a slider only cues on release of the intensity slider.
     pub(super) fn touch_feedback(&self, scene: HapticScene, existing: bool) -> Option<Effect> {
         if !self.state.vibrate {
             return None;
         }
-        if self.detailed_haptics { Some(Effect::HapticScene(scene)) } else { existing.then_some(Effect::Haptic) }
+        if self.detailed_haptics {
+            Some(Effect::HapticScene(scene))
+        } else if (scene == HapticScene::Slider || scene == HapticScene::Back) && !existing {
+            None
+        } else {
+            Some(Effect::Haptic)
+        }
     }
 
     /// A control activated by the user, with feedback before its work starts.

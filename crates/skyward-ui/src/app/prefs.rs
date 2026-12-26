@@ -513,6 +513,25 @@ mod tests {
     }
 
     #[test]
+    fn touch_vibration_switch_controls_standard_touch_feedback() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::Settings, W, H, PPD);
+        let raw_tap = |app: &mut App, action: Action| {
+            let (x, y) = spot(app, &f, &i, action);
+            let mut fx = app.touch(Touch::Down(0, x, y), &f, 0);
+            fx.extend(app.touch(Touch::Up(0), &f, 0));
+            fx
+        };
+        let files = Action::Toggle(Switch::FileTransfer);
+        assert_eq!(raw_tap(&mut app, files), [Effect::Haptic, Effect::FileTransfer(false)]);
+        assert!(raw_tap(&mut app, Action::Toggle(Switch::Vibrate)).is_empty(), "turning it off is silent");
+        assert!(!app.state.vibrate);
+        assert_eq!(raw_tap(&mut app, files), [Effect::FileTransfer(true)], "with touch vibration off, taps are quiet");
+        assert_eq!(raw_tap(&mut app, Action::Toggle(Switch::Vibrate)), [Effect::Haptic], "turning it on taps once");
+        assert!(app.state.vibrate);
+    }
+
+    #[test]
     fn the_adb_switch_has_the_runtime_follow_it_and_leaves_file_transfer_alone() {
         let (f, i) = (fonts(), info());
         let mut app = App::new(Screen::Settings, W, H, PPD);

@@ -76,11 +76,17 @@ pub(super) fn tap(app: &mut App, f: &Fonts, i: &DeviceInfo, action: Action) -> V
     tap_at(app, f, i, action, 0)
 }
 
+/// Page tests assert what a control does; haptic cues have their own tests.
+pub(super) fn without_haptic(mut fx: Vec<Effect>) -> Vec<Effect> {
+    fx.retain(|effect| *effect != Effect::Haptic);
+    fx
+}
+
 pub(super) fn tap_at(app: &mut App, f: &Fonts, i: &DeviceInfo, action: Action, now: u64) -> Vec<Effect> {
     let (x, y) = spot(app, f, i, action);
     let mut fx = app.touch(Touch::Down(0, x, y), f, now);
     fx.extend(app.touch(Touch::Up(0), f, now));
-    fx
+    without_haptic(fx)
 }
 
 /// Where the editor page shows column `col` of the row `row` of its view,
@@ -118,7 +124,7 @@ pub(super) fn tap_button(app: &mut App, f: &Fonts, i: &DeviceInfo, now: u64) -> 
     let (x, y) = widgets::button_rect(&app.theme(), 0).centre();
     let mut fx = app.touch(Touch::Down(0, x, y), f, now);
     fx.extend(app.touch(Touch::Up(0), f, now));
-    fx
+    without_haptic(fx)
 }
 
 /// `screen` opened from the home page, so there is a page to go back
@@ -222,7 +228,7 @@ pub(super) fn sideloading(f: &Fonts, i: &DeviceInfo) -> App {
 pub(super) fn press(app: &mut App, key: Key, now: u64) -> Vec<Effect> {
     let mut fx = app.key(key, now);
     fx.extend(app.key_up(key, now));
-    fx
+    without_haptic(fx)
 }
 
 /// The control the keys are on, on the page drawn.
@@ -254,7 +260,7 @@ pub(super) fn swipe_at(app: &mut App, f: &Fonts, i: &DeviceInfo, which: Confirm,
     fx.extend(app.touch(Touch::Move(0, track.x + track.w / 2.0, y), f, now));
     fx.extend(app.touch(Touch::Move(0, track.x + track.w, y), f, now));
     fx.extend(app.touch(Touch::Up(0), f, now));
-    fx
+    without_haptic(fx)
 }
 
 /// The screen shows what the page would draw from nothing: the part
@@ -286,7 +292,7 @@ pub(super) fn tap_place(app: &mut App, f: &Fonts, i: &DeviceInfo, action: Action
     let (x, y) = place(app, f, i, action, line, k);
     let mut fx = app.touch(Touch::Down(0, x, y), f, now);
     fx.extend(app.touch(Touch::Up(0), f, now));
-    fx
+    without_haptic(fx)
 }
 
 /// Type `text` on the keyboard of the page showing, one tap a key, in

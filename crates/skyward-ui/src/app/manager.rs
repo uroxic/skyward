@@ -882,7 +882,7 @@ mod tests {
         let touch = |app: &mut App, (x, y): (f32, f32)| {
             let mut fx = app.touch(Touch::Down(0, x, y), &f, 0);
             fx.extend(app.touch(Touch::Up(0), &f, 0));
-            fx
+            without_haptic(fx)
         };
         let entry = spot(&mut app, &f, &i, Action::OpenEntry(0));
         tap(&mut app, &f, &i, Action::OpenFolderMenu);

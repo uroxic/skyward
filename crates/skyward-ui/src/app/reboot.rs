@@ -87,7 +87,7 @@ mod tests {
         app.touch(Touch::Down(0, track.x + track.h / 2.0, y), &f, 0);
         app.touch(Touch::Move(0, track.x + track.w / 2.0, y), &f, 0);
         app.touch(Touch::Move(0, track.x + track.w, y), &f, 0);
-        let fx = app.touch(Touch::Up(0), &f, 0);
+        let fx = without_haptic(app.touch(Touch::Up(0), &f, 0));
         assert_eq!(fx, vec![Effect::Reboot(Target::Bootloader)]);
         assert_eq!(app.state.confirm, 0.0, "the knob springs back");
     }
@@ -100,7 +100,7 @@ mod tests {
         let y = track.centre().1;
         app.touch(Touch::Down(0, track.x + track.h / 2.0, y), &f, 0);
         app.touch(Touch::Move(0, track.x + track.w / 2.0, y), &f, 0);
-        assert!(app.touch(Touch::Up(0), &f, 0).is_empty());
+        assert!(without_haptic(app.touch(Touch::Up(0), &f, 0)).is_empty());
     }
 
     #[test]
@@ -210,7 +210,7 @@ mod tests {
             app.touch(Touch::Move(0, track.x + track.w, y), &f, 0);
             assert_eq!(app.state.confirm, 1.0, "the knob of {which:?} is at its end");
             app.act(Action::RebootTarget(to), 0);
-            assert!(app.touch(Touch::Up(0), &f, 0).is_empty(), "{which:?} let go with {:?} chosen", TARGETS[to]);
+            assert!(without_haptic(app.touch(Touch::Up(0), &f, 0)).is_empty(), "{which:?} let go with {:?} chosen", TARGETS[to]);
         }
     }
 
@@ -256,7 +256,7 @@ mod tests {
         assert!(press(&mut app, Key::VolumeDown, 0).is_empty());
         assert_eq!(lit(&mut app, &f, &i), choice(1), "down moves to the next choice");
         assert!(app.key(Key::Power, 0).is_empty(), "power takes it as it comes up");
-        assert_eq!(app.key_up(Key::Power, 0), vec![Effect::EnterRecovery]);
+        assert_eq!(without_haptic(app.key_up(Key::Power, 0)), vec![Effect::EnterRecovery]);
         assert!(app.display_on(), "power leaves the panel on here");
         press(&mut app, Key::VolumeUp, 0);
         press(&mut app, Key::VolumeUp, 0);

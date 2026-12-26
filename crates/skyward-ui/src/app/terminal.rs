@@ -165,7 +165,7 @@ mod tests {
         let rest = pixel(&mut app, 0);
         app.touch(Touch::Down(0, x, y), &f, 100);
         assert_ne!(pixel(&mut app, 100), rest, "held down, its disc darkens");
-        assert_eq!(app.touch(Touch::Up(0), &f, 150), vec![Effect::StartShell("/data/adb".into())]);
+        assert_eq!(without_haptic(app.touch(Touch::Up(0), &f, 150)), vec![Effect::StartShell("/data/adb".into())]);
         for now in (150..1000).step_by(8) {
             pixel(&mut app, now);
         }
@@ -179,7 +179,7 @@ mod tests {
         let (x, y) = widgets::button_rect(&t, 1).centre();
         app.touch(Touch::Down(0, x, y), &f, 1500);
         pixel(&mut app, 1500);
-        assert_eq!(app.touch(Touch::Up(0), &f, 1550), vec![Effect::SaveText { path: "/data/adb/a.txt".into(), bytes: b"ba".to_vec() }]);
+        assert_eq!(without_haptic(app.touch(Touch::Up(0), &f, 1550)), vec![Effect::SaveText { path: "/data/adb/a.txt".into(), bytes: b"ba".to_vec() }]);
     }
 
     #[test]

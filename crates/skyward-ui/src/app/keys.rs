@@ -667,7 +667,9 @@ mod tests {
         light_on(&mut app, &f, &i, Stop::Hit(Action::Slider(Slider::Vibration)));
         press(&mut app, Key::Power, 0);
         assert_eq!(app.toast.as_ref().map(|t| t.0.as_str()), Some("按音量键调节振动强度，按电源键完成"));
-        assert_eq!(press(&mut app, Key::VolumeDown, 0), vec![Effect::Haptic], "each step taps at the strength reached");
+        let mut fx = app.key(Key::VolumeDown, 0);
+        fx.extend(app.key_up(Key::VolumeDown, 0));
+        assert_eq!(fx, vec![Effect::Haptic], "each step taps at the strength reached");
         assert_eq!(app.state.vibration, 0.0, "it starts a step from its left end, the lightest");
         for _ in 0..20 {
             press(&mut app, Key::VolumeUp, 0);

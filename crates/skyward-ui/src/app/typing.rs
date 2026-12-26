@@ -55,14 +55,14 @@ impl App {
     /// Type a key a finger holds, as tapping it does. Shift and Ctrl held
     /// by other fingers go with it and stay on after it, where a tap of
     /// theirs lasts one key.
-    fn strike(&mut self, action: Action, now: u64) -> Vec<Effect> {
+    fn strike(&mut self, action: Action, now: u64, feedback: bool) -> Vec<Effect> {
         // A key typed while another finger is on a field changes what the
         // field holds: that finger puts the cursor nowhere more.
         self.field = None;
         if matches!(self.drag, Drag::Caret { .. }) {
             self.drag = Drag::Held;
         }
-        let mut fx = self.activate(action, now);
+        let mut fx = if feedback { self.activate(action, now) } else { self.act(action, now) };
         self.keep_keys_of_page();
         for k in 0..self.key_holds.len() {
             if let KeyStage::Modifier { was, .. } = self.key_holds[k].stage {
@@ -96,7 +96,7 @@ impl App {
         }
         let mut fx = Vec::new();
         for held in waiting {
-            fx.extend(self.strike(held, now));
+            fx.extend(self.strike(held, now, true));
         }
         // A key typed may have left the page, and the key under the finger
         // with it.
@@ -135,7 +135,7 @@ impl App {
     pub(super) fn key_lifted(&mut self, k: usize, now: u64) -> Vec<Effect> {
         let hold = self.key_holds.remove(k);
         match hold.stage {
-            KeyStage::Waiting { .. } => self.strike(hold.action, now),
+            KeyStage::Waiting { .. } => self.strike(hold.action, now, true),
             KeyStage::Modifier { was, chorded } => self.set_modifier(hold.action, !was && !chorded, now),
             KeyStage::Repeating { .. } | KeyStage::Spent => Vec::new(),
         }
@@ -169,7 +169,7 @@ impl App {
         // edge.
         hold.edge = None;
         let action = hold.action;
-        self.strike(action, now)
+        self.strike(action, now, false)
     }
 
     /// The text of the field a finger on `action` is on, as the page
@@ -279,14 +279,14 @@ mod tests {
     /// `finger` comes down on the control doing `action`.
     fn down(app: &mut App, f: &Fonts, i: &DeviceInfo, finger: u32, action: Action, now: u64) -> Vec<Effect> {
         let (x, y) = spot(app, f, i, action);
-        app.touch(Touch::Down(finger, x, y), f, now)
+        without_haptic(app.touch(Touch::Down(finger, x, y), f, now))
     }
 
     /// `finger` taps the control doing `action`.
     fn tap_with(app: &mut App, f: &Fonts, i: &DeviceInfo, finger: u32, action: Action, now: u64) -> Vec<Effect> {
         let mut fx = down(app, f, i, finger, action, now);
         fx.extend(app.touch(Touch::Up(finger), f, now));
-        fx
+        without_haptic(fx)
     }
 
     fn key(ch: char) -> Action {
@@ -737,7 +737,7 @@ mod tests {
         assert!(app.touch(Touch::Up(1), &f, 40).is_empty());
         assert_eq!(app.state.confirm, half, "the knob stays under the first finger");
         app.touch(Touch::Move(0, track.x + track.w, y), &f, 50);
-        assert_eq!(app.touch(Touch::Up(0), &f, 60), vec![Effect::Reboot(Target::Bootloader)]);
+        assert_eq!(without_haptic(app.touch(Touch::Up(0), &f, 60)), vec![Effect::Reboot(Target::Bootloader)]);
     }
 
     #[test]
