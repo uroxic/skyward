@@ -1,7 +1,7 @@
 use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Recovery ramdisk files Skyward reads, adds or changes, as archive paths
 /// (they sit under `/` once the kernel unpacks the ramdisk).
@@ -242,7 +242,7 @@ pub struct Haptics {
     pub click: Option<i16>,
     /// The file the driver says the motor's resonant frequency in, in
     /// tenths of a hertz whatever its label.
-    pub resonance: String,
+    pub resonance: Option<String>,
     pub strength: Strength,
     /// Whether the strength goes into the samples made, each made that
     /// share of itself and played at the driver's full magnitude, on
@@ -250,6 +250,37 @@ pub struct Haptics {
     /// magnitude between none and the full one it is given.
     #[serde(default)]
     pub scale_samples: bool,
+    /// A Cirrus CS40L26 playing the driver's own periodic effects.
+    pub cirrus: Option<CirrusHaptics>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct CirrusHaptics {
+    /// The matching firmware in the installed system, mounted before use.
+    pub firmware: PathBuf,
+    /// The oscillation period the driver takes, in whole milliseconds.
+    pub period_ms: u16,
+    /// Factory waveforms for a known firmware revision.
+    pub ram: Option<CirrusRam>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct CirrusRam {
+    pub revision: String,
+    pub click: CirrusWaveform,
+    pub screen_off: CirrusWaveform,
+    pub key: Option<CirrusWaveform>,
+    pub back: Option<CirrusWaveform>,
+    pub switch: Option<CirrusWaveform>,
+    pub slider: Option<CirrusWaveform>,
+    pub long_press: Option<CirrusWaveform>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct CirrusWaveform {
+    pub index: u16,
+    /// The finite waveform's length at 8 kHz.
+    pub samples: u16,
 }
 
 /// How strongly the click plays, each as a share of the most its waveform
@@ -609,8 +640,23 @@ impl DeviceConfig {
             ensure!(plain && !folder.is_empty(), "[backup] data_skipped: {folder} is not a path from the top of {DATA}");
         }
         if let Some(haptics) = &cfg.haptics {
-            let file = &haptics.resonance;
-            ensure!(from_the_top(Path::new(file)), "[haptics] resonance: {file} is not an absolute path");
+            if let Some(cirrus) = &haptics.cirrus {
+                ensure!(haptics.resonance.is_none() && haptics.click.is_none() && !haptics.scale_samples, "[haptics.cirrus] cannot be combined with resonance, click or scale_samples");
+                let firmware = &cirrus.firmware;
+                let plain = firmware.components().all(|c| matches!(c, std::path::Component::RootDir | std::path::Component::Normal(_)));
+                ensure!(from_the_top(firmware) && plain && firmware.file_name().is_some(), "[haptics.cirrus] firmware must name an absolute directory");
+                ensure!(cirrus.period_ms > 0, "[haptics.cirrus] period_ms must be positive");
+                if let Some(ram) = &cirrus.ram {
+                    ensure!(!ram.revision.trim().is_empty(), "[haptics.cirrus.ram] needs a firmware revision");
+                    let waves = [Some(ram.click), Some(ram.screen_off), ram.key, ram.back, ram.switch, ram.slider, ram.long_press];
+                    for wave in waves.into_iter().flatten() {
+                        ensure!(i16::try_from(wave.index).is_ok() && wave.samples > 0, "[haptics.cirrus.ram] needs a valid RAM index and nonempty waveform");
+                    }
+                }
+            } else {
+                let file = haptics.resonance.as_deref().context("[haptics] needs a resonance file without a Cirrus driver")?;
+                ensure!(from_the_top(Path::new(file)), "[haptics] resonance: {file} is not an absolute path");
+            }
             let Strength { lightest, strongest } = haptics.strength;
             ensure!(
                 0.0 < lightest && lightest < strongest && strongest <= 1.0,
@@ -702,7 +748,7 @@ mod tests {
         assert_eq!(cfg.wlan.as_ref().unwrap().modules, ["qca_cld3_fig_v2"]);
         assert!(cfg.services.iter().any(|s| s.path == "/odm/bin/touch_report_debug"));
         assert!(cfg.services.iter().all(|s| s.user.is_some()));
-        assert_eq!(cfg.haptics.as_ref().unwrap().resonance, "/sys/class/qcom-haptics/lra_frequency_hz");
+        assert_eq!(cfg.haptics.as_ref().unwrap().resonance.as_deref(), Some("/sys/class/qcom-haptics/lra_frequency_hz"));
     }
 
     #[test]

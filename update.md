@@ -1,6 +1,6 @@
 # 与上游 `kirklin/skyward` 的区别和改动列表
 
-本文记录本分支相对上游 [`kirklin/skyward`](https://github.com/kirklin/skyward) `main` 的实际差异，以及已经同步合入的上游修复。当前分支版本号仍为 `0.6.1`，只保留对**小米 18（`venice`）**的支持，不使用 GitHub Actions，也不自动发行。
+本文记录本分支相对上游 [`kirklin/skyward`](https://github.com/kirklin/skyward) `main` 的实际差异，以及逐文件核对后同步合入的上游修复。本分支并非从单一上游提交直接改出，因此以文件功能和实际代码差异为准整理合并。当前分支版本号仍为 `0.6.1`，只保留对**小米 18（`venice`）**的支持，不使用 GitHub Actions，也不自动发行。
 
 ## 与上游的同步
 
@@ -13,8 +13,9 @@
 - **命令行**：`/system/bin/recovery` 带子命令或 `--help` 时按 CLI 执行，不再误启动 recovery 服务（上游 `#125`）。
 - **安装分区占用**：loop 设备挂载的库 bundle 也计入使用中的分区，安装时能正确换槽（上游 `0fce28d`）。
 - **模块依赖**：跨 `vendor_boot`、`vendor_dlkm`、`vendor`、`system_dlkm` 来源解析模块依赖；本分支的模块解析与上游 `#117` 目标一致，并保留多来源规划和卸载逻辑。
+- **振动反馈**：合入上游的 Cirrus 振动框架、逐交互振动场景与音量关屏反馈；小米 18 仍使用自己的共振频率和强度配置。
 
-未合入仅针对已移除机型的改动：popsicle 的 Cirrus 振动马达支持、annibale 的触控/WLAN 适配、pudding 的安全元件测试配置。它们依赖的机型配置已从本分支删除。
+上游只针对已移除机型的设备配置和专属测试不再引入：popsicle、annibale、pudding 的设备配置已删除，annibale 的专属 `resume_delay_ms` 字段不需要（本分支触控在亮屏后统一重新写入设置），pudding 的安全元件测试配置不适用。
 
 ## 1. 仅支持小米 18（`venice`）
 

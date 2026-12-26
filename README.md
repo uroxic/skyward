@@ -17,10 +17,6 @@
 > [!IMPORTANT]
 > **先核对手机型号和分区**。小米 18 没有独立的 `recovery` 分区，Skyward 位于 `vendor_boot` 的 recovery 片段。首次刷入或底包布局变化时需重新核对镜像；在 Skyward 中安装系统更新或刷机包并开启「自动重新刷入 Skyward」时，安装结束会在重启前把 Skyward overlay 重新注入原厂 `vendor_boot` 的 recovery 片段并重建 AVB，不认识的布局会拒绝修补。overlay 的实际改动条目由 `skyward/overlay.manifest` 显式记录；设置页还可手动把当前 Skyward 修补到选定的槽位 A 或 B，目标已有旧 Skyward 时会先清理旧 overlay 再按原厂规则应用新 overlay。
 
-## 获取
-
-暂未发布 Release，等待本轮检查完成后再发布线刷版本。发布时会说明线刷包基于 `OS4.0.8.0.XEQCNXM` 构建；线刷脚本本身不限制底包版本。本项目只提供本地手动构建。
-
 ## 安装前请确认
 
 - Bootloader 已解锁；已备份重要数据，并保留与当前系统匹配的原厂分区镜像和可用恢复途径。
@@ -156,7 +152,11 @@ Skyward 可以在手机自身分区中的系统旁边安装第二系统，主系
 
 ## 本地构建
 
-请使用 Linux 或 WSL，准备 Python 3.11+、[仓库指定的 Rust 工具链](rust-toolchain.toml)、Android NDK r29、cargo-ndk 4.1.2 和 lz4 命令。小米 18 还需 Python lz4 模块。以下以 `OS4.0.8.0.XEQCNXM` 原厂镜像为例，从仓库根目录执行，输出路径应为空。
+请使用 Linux 或 WSL，准备 Python 3.11+、[仓库指定的 Rust 工具链](rust-toolchain.toml)、Android NDK r29、cargo-ndk 4.1.2 和 lz4 命令。小米 18 还需 Python lz4 模块。以下以 `OS4.0.8.0.XEQCNXM` 原厂镜像为例，从仓库根目录执行。
+
+### 构建手机端 `vendor_boot` 镜像
+
+先编译手机端程序与打包工具，再用本地原厂镜像生成并校验 `vendor_boot`；输出路径应为空。
 
 ```sh
 cargo ndk -t arm64-v8a --platform 30 build --locked --release -p skyward
@@ -173,7 +173,19 @@ python3 scripts/build_local_vendor_boot.py \
   --out out/venice/vendor_boot.img
 ```
 
-原厂镜像的版本必须与 `--version` 一致；设备只支持 `venice`。脚本会用本地原厂镜像生成并离线校验 `vendor_boot`。重新生成 `lineflash/overlay/` 使用 `python3 scripts/build_lineflash_overlay.py`，详见[线刷更新说明](docs/lineflash.md)。
+原厂镜像的版本必须与 `--version` 一致；设备只支持 `venice`。脚本会用本地原厂镜像生成并离线校验 `vendor_boot`。
+
+### 生成手机端线刷所用的 overlay 目录
+
+`lineflash/overlay/` 可直接从仓库源文件生成，不需要从完整 `vendor_boot` 镜像中提取：
+
+```sh
+python3 scripts/build_lineflash_overlay.py \
+  --version OS4.0.8.0.XEQCNXM \
+  --stock stock/vendor_boot.img
+```
+
+脚本默认读取 `tools/skyward`、`tools/system-init`、`resources/fonts/`、`crates/skyward-pack/src/task_profiles.json`、`crates/skyward-pack/src/mtp.rc`、`resources/busybox/busybox`、`devices/venice.toml` 和本地原厂镜像的身份信息，写入 `lineflash/overlay/`。`lineflash/flash_skyward.bat` 与 `lineflash/bin/` 是仓库直接维护并上传的文件，不由 Python 生成。详见[线刷更新说明](docs/lineflash.md)。
 
 <details>
 <summary>展开测试、界面预览与翻译说明</summary>
