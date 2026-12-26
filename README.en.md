@@ -1,50 +1,32 @@
 # Skyward Recovery
 
-[简体中文](README.md) · **English**　|　[Releases](https://github.com/uroxic/skyward/releases) · [CI builds](https://github.com/uroxic/skyward/actions/workflows/build.yml) · [Changelog](update.md) · [Supported devices](#supported-devices) · [Build locally](#build-locally)
-
-[![Build status](https://github.com/uroxic/skyward/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/uroxic/skyward/actions/workflows/build.yml)
+[简体中文](README.md) · **English**　|　[Changelog](update.md) · [Supported devices](#supported-devices) · [Build locally](#build-locally) · [lineflash guide](docs/lineflash.md)
 
 A community recovery for the Xiaomi 18 running Chinese firmware. Even when Android will not boot, you can install a compatible ROM from USB or a computer, inspect partitions and export logs. Access to encrypted internal storage depends on the device and OS version.
 
-> **First download?** Match the model and complete OS version below. Start with [published releases](https://github.com/uroxic/skyward/releases). If there is no match, check [temporary Actions builds](https://github.com/uroxic/skyward/actions/workflows/build.yml). Do not substitute an image for a similar build.
-
 ## Supported devices
 
-`main` builds and release drafts share one inventory: **2 images for one model** (Stable and Beta). Stable and Beta describe stock firmware, not Skyward's release status or hardware validation.
+This project supports only the Xiaomi 18 (`venice`), with target partition `vendor_boot`.
 
-| Model | Stable firmware | Beta firmware | Target |
+| Model | Codename | Target | lineflash build baseline |
 | --- | --- | --- | --- |
-| Xiaomi 18 | OS4.0.6.0.XEQCNXM | OS4.0.100.1.XEQCNXM | `vendor_boot` |
+| Xiaomi 18 | `venice` | `vendor_boot` | OS4.0.8.0.XEQCNXM |
+
+The lineflash overlay in this repository is built from stock `OS4.0.8.0.XEQCNXM`, but `lineflash/flash_skyward.bat` reads the phone's existing `vendor_boot` and only updates the Skyward overlay, so it does not restrict the phone's current firmware version (a Xiaomi 18 with a 128 MiB `vendor_boot` v4 layout is still required). See the Chinese [device notes](docs/xiaomi-devices.md) and [lineflash guide](docs/lineflash.md).
 
 > [!IMPORTANT]
-> **Match the phone, full firmware version and partition**. This project supports only the Xiaomi 18 (`venice`). It has no separate `recovery` partition and needs a matching `vendor_boot` image. Re-fetch a matching image for the first flash and when the stock vendor_boot layout changes; with "Flash Skyward again" on, installing an OS update or flashable zip inside Skyward re-applies its overlay to the new stock recovery fragment in vendor_boot and rebuilds the container and local AVB footer before reboot. Unknown layouts are refused. The entries changed by the overlay are listed explicitly in `skyward/overlay.manifest`; the Settings page can also manually patch slot A or B's vendor_boot, cleaning an existing Skyward overlay before applying the current one like a stock base.
+> **Match the phone and partition**. The Xiaomi 18 has no separate `recovery` partition; Skyward lives in the recovery fragment of `vendor_boot`. Re-fetch and re-check an image for a first flash or when the stock `vendor_boot` layout changes. With "Flash Skyward again" on, installing an OS update or flashable zip inside Skyward re-applies its overlay to the stock recovery fragment and rebuilds the container and local AVB footer before reboot; unknown layouts are refused. The entries changed by the overlay are listed explicitly in `skyward/overlay.manifest`; the Settings page can also manually patch slot A or B's `vendor_boot`, cleaning an existing Skyward overlay before applying the current one.
 
-The firmware catalog keeps only the Xiaomi 18 Stable and Beta pins; there is no fallback to a similar version. See the [device notes in Chinese](docs/xiaomi-devices.md).
+## Availability
 
-## Get a build
-
-| Source | Best for | How to choose |
-| --- | --- | --- |
-| [Releases](https://github.com/uroxic/skyward/releases) | Regular use | Click your exact version in the release table. Download `SHA256SUMS` from the same release. |
-| [Actions](https://github.com/uroxic/skyward/actions/workflows/build.yml) | Testing new commits | Sign in, open a successful `main` run and find the download table under “下载清单与校验值”. Artifacts expire in 7 days. |
-
-**Example:** For the Xiaomi 18, `OS4.0.100.1.XEQCNXM` is Beta and `OS4.0.6.0.XEQCNXM` is Stable; do not mix the two channels. The `tools` artifact is not a firmware package.
-
-Verify the **ZIP** against `SHA256SUMS` from that run or release. Use `Get-FileHash .\filename.zip -Algorithm SHA256` in PowerShell or `sha256sum filename.zip` on Linux. Extract the single `.img` only after the hash matches.
-
-<details>
-<summary>Maintainers: manual builds and release drafts</summary>
-
-Use **Run workflow** to select a stock channel for the Xiaomi 18. "All channels" builds both Stable and Beta; an unavailable channel never falls back to another. Neither a push to `main` nor a manual run creates a release. Only a matching version tag creates a draft for human review. See the [release guide in Chinese](docs/releasing.md).
-
-</details>
+No release has been published yet; the lineflash package will be published after this review round. The release notes will state that it is built from `OS4.0.8.0.XEQCNXM`, while the lineflash script itself does not restrict the firmware base. This project provides local manual builds only.
 
 ## Before installing
 
 - You need an unlocked bootloader, backups of important data, the correct stock image and a working way to restore it.
-- This is a **recovery image archive**, not a HyperOS OTA. Do not sideload the ZIP as a system update. Verify the device layout, current slot and snapshot state before writing. If unsure, do not flash or switch slots.
-- A passing build is not a hardware test. When reporting issues, include the model, full firmware version, partition, build number and redacted logs.
-- The in-device Skyward updater now reads a local `.img` file instead of downloading over the network. On the Xiaomi 18 it only replaces the Skyward overlay inside the existing `vendor_boot` and keeps the stock parts, rather than flashing the whole `vendor_boot` (whole-image flashing stays on the Install page). Get the image from this repository’s Releases or Actions builds above.
+- A lineflash package updates only the Skyward overlay inside the phone's existing `vendor_boot`; it is not a HyperOS OTA. Do not sideload it as a system update. Verify the model, partition layout and current slot before writing; if unsure, do not flash or switch slots.
+- A passing local build or integrity check is not a hardware test. When reporting issues, include the model, full firmware version, partition, steps and redacted logs.
+- The in-device Skyward updater now reads a local `.img` file instead of downloading over the network. On the Xiaomi 18 it only replaces the Skyward overlay inside the existing `vendor_boot` and keeps the stock parts, rather than flashing the whole `vendor_boot` (whole-image flashing stays on the Install page).
 
 ## Features at a glance
 
@@ -250,7 +232,7 @@ at the next start and brings Skyward up before anything else.
 
 ## Build locally
 
-Use Linux or WSL with Python 3.11+, the pinned [Rust toolchain](rust-toolchain.toml), Android NDK r29, cargo-ndk 4.1.2 and the lz4 CLI. Xiaomi 18 images also need the Python lz4 module. This example uses the Xiaomi 18 Stable pin. Run it from the repository root with unused output paths.
+Use Linux or WSL with Python 3.11+, the pinned [Rust toolchain](rust-toolchain.toml), Android NDK r29, cargo-ndk 4.1.2 and the lz4 CLI. Xiaomi 18 images also need the Python lz4 module. This example uses a local `OS4.0.8.0.XEQCNXM` stock image. Run it from the repository root with unused output paths.
 
 ```sh
 cargo ndk -t arm64-v8a --platform 30 build --locked --release -p skyward
@@ -261,13 +243,13 @@ mkdir -p tools
 cp target/aarch64-linux-android/release/skyward target/release/skyward-pack tools/
 cp target/system-init/aarch64-linux-android/release/system-init tools/
 
-python3 scripts/ci_matrix.py
-python3 scripts/device_image.py info --device venice --track stable
-python3 scripts/device_image.py fetch --device venice --track stable --stock stock/venice.img
-python3 scripts/device_image.py pack --device venice --track stable --stock stock/venice.img --out out/venice/vendor_boot.img
+python3 scripts/build_local_vendor_boot.py \
+  --version OS4.0.8.0.XEQCNXM \
+  --stock stock/vendor_boot.img \
+  --out out/venice/vendor_boot.img
 ```
 
-Use the same device, track and firmware for all steps. The [stable](ci/devices.toml) and [Beta](ci/beta.toml) manifests are the source of truth. See the [workflow](.github/workflows/build.yml) for the CI recipe.
+The stock image's version must match `--version`; only `venice` is supported. The script builds and offline-verifies the image from the local stock `vendor_boot`. Regenerate `lineflash/overlay/` with `python3 scripts/build_lineflash_overlay.py`; see the [lineflash guide](docs/lineflash.md).
 
 <details>
 <summary>Testing, previews and translations</summary>
@@ -275,7 +257,6 @@ Use the same device, track and firmware for all steps. The [stable](ci/devices.t
 Tests and lints run on the computer; what runs only on the phone is linted for it:
 
 ```sh
-python3 -m unittest discover -s scripts -p 'test_*.py'
 cargo test --locked --workspace
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo ndk -t arm64-v8a --platform 30 clippy --locked --workspace --all-targets -- -D warnings

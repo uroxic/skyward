@@ -77,7 +77,7 @@ def main():
     parser.add_argument("images", nargs="+", type=Path)
     args = parser.parse_args()
     sys.path.insert(0, str(ROOT / "scripts"))
-    packer = runpy.run_path(str(ROOT / "scripts/build-madrid.py"))
+    packer = runpy.run_path(str(ROOT / "scripts/build_vendor_boot.py"))
     for image in args.images:
         inspect(image, packer)
 

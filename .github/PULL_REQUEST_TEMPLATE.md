@@ -1,8 +1,8 @@
 <!--
 Title: one line in English, in the conventional commit style, for example
-`feat(devices): add Nothing Phone (1) (spacewar)` or `fix(backup): skip /data/extm`.
+`feat(vendor_boot): ...` or `fix(backup): skip /data/extm`.
 标题：一行英文，使用 conventional commit 格式，例如
-`feat(devices): add Nothing Phone (1) (spacewar)` 或 `fix(backup): skip /data/extm`。
+`feat(vendor_boot): ...` 或 `fix(backup): skip /data/extm`。
 -->
 
 ## What it changes / 改了什么
@@ -27,8 +27,8 @@ needs no phone, such as a translation, says so here.
 ## Checks / 检查
 
 <!--
-The checks the CI runs. Tick each one that passed on your computer.
-CI 会运行的检查。在你的电脑上通过的请勾选。
+Checks you can run locally. Tick each one that passed on your computer.
+可在本地运行的检查。在你的电脑上通过的请勾选。
 -->
 
 - [ ] `cargo clippy --locked --workspace --all-targets -- -D warnings`

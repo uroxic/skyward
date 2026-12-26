@@ -6,7 +6,7 @@
 //! old whole image back, this module takes the Skyward overlay out of the
 //! running image before the install and lays it over the new stock recovery
 //! fragment afterwards, rebuilding the vendor boot container and its local
-//! AVB footer the way `scripts/build-madrid.py` does on a computer.
+//! AVB footer the way `scripts/build_vendor_boot.py` does on a computer.
 
 use crate::image;
 use anyhow::{bail, ensure, Context, Result};
@@ -32,7 +32,7 @@ const TABLE_SIZE: usize = 324;
 const ENTRY_SIZE: usize = 108;
 const TABLE_NUM: usize = 3;
 const RECOVERY_FRAGMENT: u32 = 2;
-/// The properties build-madrid.py leaves out of a Skyward prop.default so
+/// The properties build_vendor_boot.py leaves out of a Skyward prop.default so
 /// package checks use the installed system's build, not the recovery's base.
 const DROP_PROPS: [&[u8]; 3] =
     [b"ro.build.version.release", b"ro.build.version.security_patch", b"ro.vendor.build.security_patch"];

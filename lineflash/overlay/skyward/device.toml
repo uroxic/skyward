@@ -1,5 +1,5 @@
 # Xiaomi 18, China, Android 17. Offline bring-up, awaiting hardware tests.
-# No standalone recovery: use only this model's pinned vendor_boot for the selected track and version in ci/.
+# No standalone recovery: Skyward for this model lives in the vendor_boot recovery fragment.
 [device]
 codename = "venice"
 brand = "Xiaomi"
@@ -81,6 +81,5 @@ server = "https://update.miui.com/updates/miotaV3.php"
 
 [image_base]
 version = "OS4.0.8.0.XEQCNXM"
-track = "stable"
 partition = "vendor_boot"
 sha256 = "fc4e019e6f221293e28399b72b993a88e669c3912af7916ca5fa6d52c20639c0"

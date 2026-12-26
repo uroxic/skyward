@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Offline verification of the Xiaomi 18 vendor_boot layout and injected files."""
+"""Offline verification of a Xiaomi 18 vendor_boot image and its injected files."""
 import argparse
 import hashlib
-import struct
 import runpy
+import struct
+import tomllib
 from pathlib import Path
 
-from madrid_stock import DEFAULT, SIZE, VENDOR, checked, require, select_firmware, verify_identity
-from firmware_catalog import image_config
-import tomllib
+from vendor_boot_common import DEFAULT, SIZE, image_config, require, verify_identity
 
 ROOT = Path(__file__).resolve().parents[1]
-packer = runpy.run_path(str(ROOT / "scripts/build-madrid.py"))
+packer = runpy.run_path(str(ROOT / "scripts/build_vendor_boot.py"))
 
 
 def digest(b):
@@ -20,7 +19,7 @@ def digest(b):
 
 def verify_properties(device, stock, image):
     # The OTA release and the recovery ramdisk's own incremental build are
-    # not interchangeable. The exact stock partition is pinned by SHA-256.
+    # not interchangeable. The exact stock partition is checked by the caller.
     # Mirror skyward-pack's BUILD_VERSION exclusions, comparing all other
     # properties byte for byte (including incremental, ADB and OTA policy).
     excluded = {b"ro.build.version.release", b"ro.build.version.security_patch",
@@ -28,7 +27,7 @@ def verify_properties(device, stock, image):
     expected = b"".join(line for line in stock.splitlines(keepends=True)
                         if line.partition(b"=")[0] not in excluded)
     require(f"ro.product.system.device={device}".encode() in stock.splitlines(), "stock device mismatch")
-    require(image == expected, "recovery properties differ from checked stock")
+    require(image == expected, "vendor_boot properties differ from checked stock")
 
 
 def inspect(img):
@@ -80,13 +79,24 @@ def inspect(img):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--device", choices=VENDOR, default=DEFAULT)
+    parser.add_argument("--device", choices=("venice",), default=DEFAULT)
+    parser.add_argument("--version", default="OS4.0.8.0.XEQCNXM",
+                        help="full stock build version embedded in skyward/device.toml")
     parser.add_argument("--stock", required=True, type=Path)
     parser.add_argument("--image", required=True, type=Path)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/aarch64-linux-android/release/skyward")
     parser.add_argument("--system-init", type=Path, default=ROOT / "target/system-init/aarch64-linux-android/release/system-init")
-    args = select_firmware(parser)
-    stock, old, _, _ = inspect(checked(args.stock.read_bytes(), args.device))
+    args = parser.parse_args()
+    raw_stock = args.stock.read_bytes()
+    require(len(raw_stock) == SIZE, f"expected a {SIZE}-byte stock vendor_boot")
+    row = {
+        "name": "小米 18",
+        "partition": "vendor_boot",
+        "mib": 128,
+        "version": args.version,
+        "sha256": hashlib.sha256(raw_stock).hexdigest(),
+    }
+    stock, old, _, _ = inspect(raw_stock)
     image = args.image.read_bytes()
     actual, files, body, rec = inspect(image)
     require(actual == stock, "stock header, non-recovery content, or AVB properties changed")
@@ -109,10 +119,9 @@ def main():
     for name, file in expected.items():
         wanted = file.read_bytes()
         if name == "skyward/device.toml":
-            row = VENDOR[args.device]
             wanted = image_config(wanted.decode(), row).encode()
             actual_pin = tomllib.loads(files[name][1].decode())["image_base"]
-            require(actual_pin == {k: row[k] for k in ("version", "track", "partition", "sha256")},
+            require(actual_pin == {k: row[k] for k in ("version", "partition", "sha256")},
                     "embedded vendor_boot firmware identity mismatch")
         require(files[name][1] == wanted, "content differs: " + name)
     for name in links:
@@ -146,11 +155,10 @@ def main():
             continue
         expected_manifest.add(("replace" if name in old else "add", name))
     require(set(manifest_entries) == expected_manifest, "overlay manifest does not match changed entries")
-    row = VENDOR[args.device]
     verify_properties(args.device, old["prop.default"][1], files["prop.default"][1])
     certs = "system/etc/security/otacerts.zip"
     require(files[certs] == old[certs], "stock OTA certificates changed")
-    verify_identity(args.device, files["prop.default"][1])
+    verify_identity(args.device, files["prop.default"][1], args.version)
     print("PASS:", row["name"], row["version"], "vendor_boot v4", len(image), "bytes")
     print("PASS: PLATFORM, 16K, DTB, bootconfig, table identities, AVB properties and rollback index preserved")
     print("PASS: local AVB SHA-256 descriptor (algorithm NONE, not a manufacturer signature)")

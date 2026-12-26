@@ -1,50 +1,32 @@
 # Skyward Recovery
 
-**简体中文** · [English](README.en.md)　｜　[发行版](https://github.com/uroxic/skyward/releases) · [自动构建](https://github.com/uroxic/skyward/actions/workflows/build.yml) · [更新记录](update.md) · [支持的机型](#支持的机型) · [本地构建](#本地构建)
-
-[![构建状态](https://github.com/uroxic/skyward/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/uroxic/skyward/actions/workflows/build.yml)
+**简体中文** · [English](README.en.md)　｜　[更新记录](update.md) · [支持的机型](#支持的机型) · [本地构建](#本地构建) · [线刷工具](docs/lineflash.md)
 
 面向小米 18 国行设备的第三方 Recovery。即使 Android 无法启动，也可以从 U 盘或电脑安装兼容的 ROM、检查分区、导出日志。需要读取内部存储时，能否解密取决于设备与系统版本。
 
-> **第一次下载？** 先在下表核对手机型号和完整版本。优先选[公开发行版](https://github.com/uroxic/skyward/releases)；还没有匹配版本时，再看 [Actions 的临时构建](https://github.com/uroxic/skyward/actions/workflows/build.yml)。两边都没有时，不要用相近的版本替代。
-
 ## 支持的机型
 
-`main` 与发行草稿共用 **1 款机型、2 份镜像**（正式版与 Beta 各 1 份）。正式版和 Beta 指原厂系统底包，不代表 Skyward 的成熟度或真机验证进度。
+本项目只支持小米 18（`venice`），目标分区为 `vendor_boot`。
 
-| 机型 | 正式版底包 | Beta 底包 | 目标分区 |
+| 机型 | 代号 | 目标分区 | 线刷包构建基线 |
 | --- | --- | --- | --- |
-| 小米 18 | OS4.0.6.0.XEQCNXM | OS4.0.100.1.XEQCNXM | `vendor_boot` |
+| 小米 18 | `venice` | `vendor_boot` | OS4.0.8.0.XEQCNXM |
+
+随仓库提供的线刷 overlay 基于原厂 `OS4.0.8.0.XEQCNXM` 构建；`lineflash/flash_skyward.bat` 会读取手机现有的 `vendor_boot` 并只更新 Skyward overlay，不限制手机当前底包版本（仍需满足小米 18、128 MiB `vendor_boot` v4 布局等前提）。详见[设备说明](docs/xiaomi-devices.md)与[线刷更新说明](docs/lineflash.md)。
 
 > [!IMPORTANT]
-> **先核对手机型号、完整系统版本和分区**。本项目只支持小米 18（`venice`）。它没有独立的 `recovery` 分区，必须使用与当前系统匹配的 `vendor_boot`。首次刷入或底包布局变化时仍需重新获取匹配镜像；在 Skyward 中安装系统更新或刷机包并开启「自动重新刷入 Skyward」时，安装结束会在重启前把 Skyward overlay 重新注入新原厂 `vendor_boot` 的 recovery 片段并重建 AVB，不认识的布局会拒绝修补。overlay 的实际改动条目由 `skyward/overlay.manifest` 显式记录；设置页还可手动把当前 Skyward 修补到选定的槽位 A 或 B，目标已有旧 Skyward 时会先清理旧 overlay 再按原厂规则应用新 overlay。
+> **先核对手机型号和分区**。小米 18 没有独立的 `recovery` 分区，Skyward 位于 `vendor_boot` 的 recovery 片段。首次刷入或底包布局变化时需重新核对镜像；在 Skyward 中安装系统更新或刷机包并开启「自动重新刷入 Skyward」时，安装结束会在重启前把 Skyward overlay 重新注入原厂 `vendor_boot` 的 recovery 片段并重建 AVB，不认识的布局会拒绝修补。overlay 的实际改动条目由 `skyward/overlay.manifest` 显式记录；设置页还可手动把当前 Skyward 修补到选定的槽位 A 或 B，目标已有旧 Skyward 时会先清理旧 overlay 再按原厂规则应用新 overlay。
 
-底包清单只保留小米 18 的正式版和 Beta，不使用相近版本替代。详见[设备说明](docs/xiaomi-devices.md)。
+## 获取
 
-## 获取构建包
-
-| 入口 | 适合谁 | 如何选包 |
-| --- | --- | --- |
-| [Releases · 公开发行版](https://github.com/uroxic/skyward/releases) | 日常使用 | 点击发行说明中对应机型下的完整版本号，再下载同一版的 `SHA256SUMS` |
-| [Actions · 临时构建](https://github.com/uroxic/skyward/actions/workflows/build.yml) | 测试新提交 | 登录 GitHub，打开 `main` 最近一次成功的运行，在「下载清单与校验值」中选择版本。产物保留 7 天 |
-
-**示例**：小米 18 的 `OS4.0.100.1.XEQCNXM` 是 Beta，正式版为 `OS4.0.6.0.XEQCNXM`，两个渠道不能混用。`tools` 是内部工具，不是刷机包。
-
-下载后对照同次构建的 `SHA256SUMS` 校验 **ZIP**。Windows 使用 `Get-FileHash .\文件名.zip -Algorithm SHA256`，Linux 使用 `sha256sum 文件名.zip`。一致后再解压，压缩包内应只有一个 `.img`。
-
-<details>
-<summary>维护者：手动构建与发行草稿</summary>
-
-在 Actions 选择 **Run workflow**，按渠道构建小米 18 镜像。「全部渠道」同时生成正式版和 Beta；指定不存在的底包不会回退到另一渠道。推送 `main` 或手动运行均不创建发行版。只有匹配版本的标签推送才会生成草稿，须人工确认后公开。详见[发行维护指南](docs/releasing.md)。
-
-</details>
+暂未发布 Release，等待本轮检查完成后再发布线刷版本。发布时会说明线刷包基于 `OS4.0.8.0.XEQCNXM` 构建；线刷脚本本身不限制底包版本。本项目只提供本地手动构建。
 
 ## 安装前请确认
 
 - Bootloader 已解锁；已备份重要数据，并保留与当前系统匹配的原厂分区镜像和可用恢复途径。
-- 下载的是 **Recovery 镜像压缩包**，不是 HyperOS 系统 OTA。不要直接把 ZIP 当作系统更新包安装。先确认设备实际分区布局、当前槽位和快照状态，不确定时不要刷入或切槽。
-- 构建成功仅表示编译和自动检查通过，不保证所有底包在真机上的触控、解密、通信和启动都正常。反馈时请提供机型、完整系统版本、目标分区、构建编号和脱敏日志。
-- 机内「Skyward 更新」已改为读取本地 `.img` 文件来更新自身，不再联网下载：小米 18 只替换现有 `vendor_boot` 中的 Skyward overlay 并保留原厂部分，不会整份刷写 `vendor_boot`（整份镜像刷写仍在安装页面进行）。本地镜像请从上方本仓库入口获取。
+- 线刷包更新的是手机现有 `vendor_boot` 中的 Skyward overlay，不是 HyperOS 系统 OTA；不要直接当作系统更新包安装。先确认设备型号、分区布局和当前槽位，状态不明时不要刷入或切槽。
+- 本地构建和完整性校验不等同于实机测试。反馈时请提供机型、完整系统版本、目标分区、操作步骤和脱敏日志。
+- 机内「Skyward 更新」已改为读取本地 `.img` 文件来更新自身，不再联网下载：小米 18 只替换现有 `vendor_boot` 中的 Skyward overlay 并保留原厂部分，不会整份刷写 `vendor_boot`（整份镜像刷写仍在安装页面进行）。
 
 ## 功能概览
 
@@ -174,7 +156,7 @@ Skyward 可以在手机自身分区中的系统旁边安装第二系统，主系
 
 ## 本地构建
 
-请使用 Linux 或 WSL，准备 Python 3.11+、[仓库指定的 Rust 工具链](rust-toolchain.toml)、Android NDK r29、cargo-ndk 4.1.2 和 lz4 命令。小米 18 还需 Python lz4 模块。以下以小米 18 正式版为例，从仓库根目录执行，输出路径应为空。
+请使用 Linux 或 WSL，准备 Python 3.11+、[仓库指定的 Rust 工具链](rust-toolchain.toml)、Android NDK r29、cargo-ndk 4.1.2 和 lz4 命令。小米 18 还需 Python lz4 模块。以下以 `OS4.0.8.0.XEQCNXM` 原厂镜像为例，从仓库根目录执行，输出路径应为空。
 
 ```sh
 cargo ndk -t arm64-v8a --platform 30 build --locked --release -p skyward
@@ -185,13 +167,13 @@ mkdir -p tools
 cp target/aarch64-linux-android/release/skyward target/release/skyward-pack tools/
 cp target/system-init/aarch64-linux-android/release/system-init tools/
 
-python3 scripts/ci_matrix.py
-python3 scripts/device_image.py info --device venice --track stable
-python3 scripts/device_image.py fetch --device venice --track stable --stock stock/venice.img
-python3 scripts/device_image.py pack --device venice --track stable --stock stock/venice.img --out out/venice/vendor_boot.img
+python3 scripts/build_local_vendor_boot.py \
+  --version OS4.0.8.0.XEQCNXM \
+  --stock stock/vendor_boot.img \
+  --out out/venice/vendor_boot.img
 ```
 
-每一步的机型、渠道和底包版本必须一致。版本以[正式版清单](ci/devices.toml)和 [Beta 清单](ci/beta.toml)为准，历史底包需显式指定。完整流程见[构建工作流](.github/workflows/build.yml)。
+原厂镜像的版本必须与 `--version` 一致；设备只支持 `venice`。脚本会用本地原厂镜像生成并离线校验 `vendor_boot`。重新生成 `lineflash/overlay/` 使用 `python3 scripts/build_lineflash_overlay.py`，详见[线刷更新说明](docs/lineflash.md)。
 
 <details>
 <summary>展开测试、界面预览与翻译说明</summary>
@@ -199,7 +181,6 @@ python3 scripts/device_image.py pack --device venice --track stable --stock stoc
 测试和代码检查在电脑上运行；只在手机上运行的代码按照手机目标检查：
 
 ```sh
-python3 -m unittest discover -s scripts -p 'test_*.py'
 cargo test --locked --workspace
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo ndk -t arm64-v8a --platform 30 clippy --locked --workspace --all-targets -- -D warnings

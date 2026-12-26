@@ -6,6 +6,9 @@ binary, system-init, device configuration, fonts, task profiles, MTP rc, BusyBox
 and the explicit overlay manifest. The Xiaomi 18 lineflash script applies this
 overlay to a phone's existing vendor_boot with the same logic as Overlay::replace
 or Overlay::apply.
+
+Only lineflash/overlay/ is generated here. lineflash/flash_skyward.bat and
+lineflash/bin/ are maintained in the repository and uploaded as-is.
 """
 import argparse
 import hashlib
@@ -16,6 +19,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+from vendor_boot_common import image_config  # noqa: E402
+
 MW = 1 << 20
 
 FILES = {
@@ -58,10 +65,11 @@ def manifest_bytes(applets):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--device", choices=("venice",), default="venice", help="device codename (only venice / 小米 18 is supported)")
-    ap.add_argument("--track", choices=("stable", "beta"), default="stable")
-    ap.add_argument("--version", default="OS4.0.8.0.XEQCNXM", help="full official version matching the stock image")
-    ap.add_argument("--stock", type=Path, default=ROOT / "vendor_boot.img")
+    ap.add_argument("--device", choices=("venice",), default="venice", help="device codename (only Xiaomi 18)")
+    ap.add_argument("--version", default="OS4.0.8.0.XEQCNXM",
+                    help="full stock version used for the overlay's build identity")
+    ap.add_argument("--stock", type=Path, default=ROOT / "vendor_boot.img",
+                    help="matching local stock vendor_boot.img (only its SHA-256 and layout are used)")
     ap.add_argument("--out", type=Path, default=ROOT / "lineflash" / "overlay")
     ap.add_argument("--binary", type=Path, default=ROOT / "tools" / "skyward")
     ap.add_argument("--system-init", type=Path, default=ROOT / "tools" / "system-init")
@@ -71,7 +79,7 @@ def main():
     stock = args.stock.resolve()
     binary = args.binary.resolve()
     system_init = args.system_init.resolve()
-    out = args.out.resolve() if args.out else ROOT / "lineflash" / "overlay"
+    out = args.out.resolve()
 
     for p in (config, stock, binary, system_init):
         if not p.is_file():
@@ -81,26 +89,20 @@ def main():
         sys.exit(f"{stock} is not a 128 MiB Xiaomi 18 vendor_boot image")
     cfg_text = config.read_text(encoding="utf-8")
     cfg = tomllib.loads(cfg_text)
-    if cfg["device"]["codename"] != args.device:
-        sys.exit("device configuration codename mismatch")
-    model = cfg["device"]["model"]
-    name = model.replace("Xiaomi", "小米", 1) if model.startswith("Xiaomi") else model
+    if cfg["device"]["codename"] != args.device or cfg["device"]["model"] != "Xiaomi 18":
+        sys.exit("device configuration is not Xiaomi 18 (venice)")
     row = {
-        "name": name,
+        "name": "小米 18",
         "partition": "vendor_boot",
         "mib": 128,
-        "track": args.track,
         "version": args.version,
         "sha256": hashlib.sha256(data).hexdigest(),
     }
 
-    # Share the build script's applet and manifest names so the overlay cannot
-    # drift from what build-madrid.py puts in a vendor_boot image.
-    sys.path.insert(0, str(SCRIPTS))
-    import firmware_catalog as catalog
-    packer = runpy.run_path(str(SCRIPTS / "build-madrid.py"))
+    # Share the build script's applet names so the overlay cannot drift from
+    # what build_vendor_boot.py puts in a vendor_boot image.
+    packer = runpy.run_path(str(SCRIPTS / "build_vendor_boot.py"))
     applets = packer["BUSYBOX_APPLETS"]
-    image_config = catalog.image_config
 
     cfg_bytes = image_config(cfg_text, row).encode("utf-8")
     sources = {

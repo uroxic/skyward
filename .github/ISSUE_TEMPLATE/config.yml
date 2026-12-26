@@ -3,6 +3,6 @@ contact_links:
   - name: Supported devices / 支持的机型
     url: https://github.com/uroxic/skyward/blob/main/README.md#支持的机型
     about: This project supports only the Xiaomi 18 (venice). / 本项目只支持小米 18（venice）。
-  - name: Newest release / 最新版本
-    url: https://github.com/uroxic/skyward/releases/latest
-    about: The Xiaomi 18 images. / 小米 18 的镜像。
+  - name: Releases / 发行版
+    url: https://github.com/uroxic/skyward/releases
+    about: Manually published Xiaomi 18 packages. / 手动发布的小米 18 安装包。

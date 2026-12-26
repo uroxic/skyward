@@ -314,7 +314,7 @@ pub fn lz4_legacy(input: &[u8]) -> Vec<u8> {
 /// `input` compressed in the same legacy LZ4 framing, but at the packer's
 /// high compression level (12) through liblz4's HC block compressor. Recovery
 /// uses this where it re-packs a stock recovery ramdisk so the patched image
-/// stays close to the size `build-madrid.py` produces.
+/// stays close to the size `build_vendor_boot.py` produces.
 pub fn lz4_legacy_hc(input: &[u8]) -> Vec<u8> {
     use lz4_sys::{c_char, c_int, LZ4_compress_HC};
 

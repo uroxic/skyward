@@ -1,50 +1,25 @@
-# Skyward 发行维护指南
+# 发布检查（手动）
 
-[中文首页](../README.md) · [本次说明模板](../.github/RELEASE_TEMPLATE.md) · [单一构建工作流](../.github/workflows/build.yml)
+本项目只保留本地手动构建和手动发布。当前暂不创建 Release，待本轮修改检查完成后再由维护者手动发布。
 
-## 构建与发行的区别
+## 后续线刷版本
 
-| 触发方式 | 范围 | 结果 |
-| --- | --- | --- |
-| 推送 `main` | 小米 18，1 份正式版 + 1 份 Beta | 运行摘要含汇总下载表、ZIP 摘要清单和折叠的发行预览。不会创建 Release |
-| 手动运行 | 按小米 18 的渠道选择 | 仅生成所选渠道和校验清单。即使选择标签运行，也不会创建 Release |
-| 推送匹配版本的 `v*` 标签 | 与 `main` 相同的 2 份，不含历史版 | 所有检查通过后保存一份**发行草稿**，默认勾选预发布。不自动公开、不设为 Latest |
-| 人工发布 | 仓库维护者核对草稿和附件 | 在 Releases 中手动确认，才对外提供发行包 |
+- 发布时在发行说明中写明：随包的线刷 overlay 基于 **`OS4.0.8.0.XEQCNXM`** 构建。
+- 不在发行说明中限定底包版本。`lineflash/flash_skyward.bat` 读取手机现有 `vendor_boot` 并只更新 Skyward overlay，**不限制手机当前底包版本**；只需满足小米 18、128 MiB `vendor_boot` v4 布局、codename 为 `venice` 等前提。
+- 版本号与 Git 标签由维护者在发布时确认，不要自动修改版本号，也不要在未确认前推送标签或创建 Release。
 
-工作流运行和标签本身可见。**草稿不是私密构建**：有访问权限的用户仍能在 Actions 下载临时产物。公开发行包以 Releases 为准，不能用 7 天后到期的 Actions 链接作为长期下载地址。
+## 手动发布前检查
 
-## 准备下一次发行
+- [ ] 编译 `skyward`、`skyward-pack` 和静态 `system-init`，刷新 `scripts/build_lineflash_overlay.py` 的输出。
+- [ ] 如需附带完整镜像，用本地原厂 `vendor_boot.img` 运行 `scripts/build_local_vendor_boot.py --version OS4.0.8.0.XEQCNXM --stock <原厂镜像> --out <输出路径>`，并确认 `verify_vendor_boot.py` 通过。
+- [ ] 运行 `cargo test --locked --workspace`、`cargo clippy --locked --workspace --all-targets -- -D warnings` 以及必要的真机测试。
+- [ ] 核对 `lineflash/flash_skyward.bat` 与 `lineflash/bin/` 已包含在提交中；它们不是 Python 生成物。检查 `lineflash/` 不含完整原厂 `vendor_boot.img`、`lineflash/bak/` 或 `lineflash/flash_skyward.log`。
+- [ ] 核对 `.gitignore` 已排除本地 `out/`、`tools/`、`target/`、`stock/`、`vendor_boot.img` 和线刷日志/备份。
+- [ ] 清理文档中的本机路径、测试输出摘要和临时结果；发行说明只保留构建基线、实际改动、已知限制和校验方法。
+- [ ] 由维护者确认后，再手动创建 GitHub Release、填写发行说明并上传所需附件。
 
-1. 从最新 `main` 开始，核对 [Cargo.toml](../Cargo.toml) 的工作区版本、[正式版](../ci/devices.toml)和 [Beta](../ci/beta.toml) 清单，以及中英文 README。不要给旧版工作流所在的提交打标签。
-2. 将这次**实际变化**和已知限制写入 `ci/release-notes/v版本号.md`，参照 [v0.6.1](../ci/release-notes/v0.6.1.md)，并同步 [update.md](../update.md) 的历史改动记录。不要抄上个版本的测试结果。未提供同名文件时，仅显示对应提交记录，不会继承旧版文案。
-3. 修改通用文案时编辑 [RELEASE_TEMPLATE.md](../.github/RELEASE_TEMPLATE.md)。机型、渠道、完整版本、目标分区、附件链接和版本号由脚本填入，不需要手抄。请保留模板变量。
-4. 如果本版更新了 `tools/skyward`、`tools/system-init`、字体、BusyBox 或设备配置，运行 `python3 scripts/build_lineflash_overlay.py` 刷新 `lineflash/overlay/`，确认 `lineflash/flash_skyward.bat` 仍能加载对应 overlay。
-5. 先在 `main` 验收。确实要准备发行时，才由维护者给已验证的提交推送与工作区版本一致的标签。标签和版本必须完全相同，例如工作区 `0.6.1` 对应 `v0.6.1`。
+## 已知限制
 
-### 只看预览，完全不发布
-
-从仓库根目录运行（Python 3.11+，示例为 Bash）：
-
-```sh
-python3 -m unittest discover -s scripts -p 'test_*.py'
-python3 scripts/release_notes.py preview --repository uroxic/skyward --commit "$(git rev-parse HEAD)"
-```
-
-预览只打印 Markdown，不访问 GitHub，也不创建标签。预览中的发行下载链接在公开后才生效。更新说明与链接使用传入的仓库及提交，维护其他复刻仓库时请修改参数。
-
-## 发布前检查
-
-- [ ] 标签、源码提交与本次构建一致；核对有 2 个镜像 ZIP（1 份正式版 + 1 份 Beta）和 1 份 `SHA256SUMS`。不上传内部工具或厂商 OTA 原包。
-- [ ] 每份 ZIP 只有一张同名镜像，目标分区与完整底包版本正确。版本表中的每个链接都对应唯一的附件名。
-- [ ] 抽取附件，对照同一份发行草稿的 `SHA256SUMS` 核对 **ZIP**，不是其中的 IMG 或原厂分区哈希。Actions 与发行包的文件名可能不同，请勿混用校验清单。
-- [ ] 写明实测范围和仍存在的问题。小米 18 使用 `vendor_boot`。实机未验证时保留预发布选项。底包渠道与 GitHub 预发布标志相互独立。
-- [ ] 确认 `lineflash/overlay/` 与当前发布构建一致（运行 `python3 scripts/build_lineflash_overlay.py` 后无差异），并核对 `lineflash/` 只包含 Skyward 相关文件、脚本和随附工具，不包含厂商原厂镜像或本地运行日志/`bak/`。
-- [ ] 确认可以公开分发相关内容，并删除个人信息与内部调试信息；不要提交本地原厂 `vendor_boot.img`、`out/`、`tools/`、`target/`、`lineflash/bak/` 或 `lineflash/flash_skyward.log`；最后由维护者手动发布。
-
-**重复运行**：如果同一标签已有发行草稿或已公开版本，工作流会停止，不覆盖人工编辑。若上传中断，先核对现有草稿附件；缺件时不要公开。请勿为重跑而强推已公开标签。
-
-## 产物规则
-
-- CI 产物按机型、渠道、原厂版本、目标分区和短提交号命名。下载表只引用本次运行的 ZIP，不依赖“最新成功”的其他构建。
-- 发行附件展示机型名称、渠道、完整底包和目标分区。正式版使用上游识别的文件名前缀；Beta 使用独立前缀，避免同机型两个渠道被误匹配。此改动不更换手机内的更新源。
-- 标签流程下载并复验同次运行的原始 ZIP。缺包、重名、额外文件、镜像文件名或长度不符、压缩包损坏、SHA-256 不符都不会进入创建草稿步骤。
+- 线刷脚本依赖设备支持 `fastboot fetch vendor_boot`；不支持的 bootloader/fastbootd 会停止而不写入。
+- 自动回写只适用于可识别的小米 18 `vendor_boot` v4 布局；布局变化、设备不符或空间不足时会拒绝修补。
+- 实机验证范围需在发行说明中如实写明，不把离线构建或完整性校验当作真机测试结果。

@@ -15,7 +15,7 @@ Xiaomi 18 stock recovery ramdisk and Skyward's own commands do not provide.
 `start-stop-daemon`.
 
 All of these are absent from the stock recovery ramdisk and from Skyward's own
-commands. `build-madrid.py` links them into `system/bin` only when the stock
+commands. `build_vendor_boot.py` links them into `system/bin` only when the stock
 ramdisk does not already have an entry of that name, so future stock updates
 that add an applet never get shadowed by BusyBox. The mobile-side
 `vendor_boot.rs` overlay preserves the BusyBox binary and links across OTA

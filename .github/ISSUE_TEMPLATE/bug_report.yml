@@ -44,7 +44,7 @@ body:
     attributes:
       label: Newest release / 最新版本
       options:
-        - label: I tried the [newest release](https://github.com/uroxic/skyward/releases/latest), and the problem is still there. / 我用[最新版本](https://github.com/uroxic/skyward/releases/latest)试过，问题仍然存在。
+        - label: I tried the newest release in [Releases](https://github.com/uroxic/skyward/releases), and the problem is still there. / 我用 [Releases](https://github.com/uroxic/skyward/releases) 中的最新版本试过，问题仍然存在。
           required: true
   - type: textarea
     id: problem

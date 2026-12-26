@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Build a Skyward vendor_boot image for Xiaomi 18 (venice).
+"""Build a Skyward vendor_boot image for Xiaomi 18 (venice) from a local stock image.
 
 Xiaomi 18 has no recovery partition: Skyward runs from the recovery ramdisk
-fragment inside vendor_boot.  This script takes the matching stock
-vendor_boot.img, injects the built Skyward programs, the device configuration
-and the fonts into that fragment, and rebuilds the AVB footer.
+fragment inside vendor_boot. This script takes a matching stock vendor_boot.img,
+injects the built Skyward programs, the device configuration and the fonts into
+that fragment, and rebuilds the AVB footer.
 
-It is based on the packing work of Skyward (GPL-3.0-or-later, Kirk Lin) and
-this fork's vendor_boot bring-up.  It needs Python 3.11+ and the lz4 package:
+It needs Python 3.11+ and the lz4 package:
     pip install lz4
 """
 
@@ -17,14 +16,14 @@ import hashlib
 import struct
 import sys
 import tomllib
-from firmware_catalog import image_config
-from madrid_stock import DEFAULT, SIZE, VENDOR, checked, extract, require, select_firmware, verify_identity
 from pathlib import Path
+
+from vendor_boot_common import DEFAULT, SIZE, image_config, require, verify_identity
 
 try:
     import lz4.block
 except ImportError:  # pragma: no cover
-    sys.exit("build-madrid.py needs the Python lz4 package: pip install lz4")
+    sys.exit("build_vendor_boot.py needs the Python lz4 package: pip install lz4")
 
 BLK = 8 << 20
 PAGE = 4096
@@ -125,39 +124,31 @@ def ent(name, mode, body, ino):
 def main():
     root = Path(__file__).resolve().parent.parent
     ap = argparse.ArgumentParser(
-        description="Build a Skyward vendor_boot image for Xiaomi 18.",
+        description="Build a Skyward vendor_boot image for Xiaomi 18 from a local stock vendor_boot.img.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ap.add_argument("--device", choices=VENDOR, default=DEFAULT)
-    source = ap.add_mutually_exclusive_group(required=True)
-    source.add_argument("--stock", type=Path, help="matching stock vendor_boot.img")
-    source.add_argument("--ota", type=Path, help="matching local full OTA zip")
-    ap.add_argument("--save-stock", type=Path, help="save a verified stock copy for rollback")
+    ap.add_argument("--device", choices=("venice",), default=DEFAULT)
+    ap.add_argument("--version", default="OS4.0.8.0.XEQCNXM",
+                    help="full stock build version embedded in skyward/device.toml")
+    ap.add_argument("--stock", type=Path, required=True, help="matching stock vendor_boot.img")
     ap.add_argument("--binary", type=Path,
                     default=root / "target/aarch64-linux-android/release/skyward",
                     help="built skyward recovery binary")
     ap.add_argument("--system-init", type=Path,
                     default=root / "target/system-init/aarch64-linux-android/release/system-init",
                     help="built static system-init binary")
-    ap.add_argument("--config", type=Path,
-                    help="device configuration")
+    ap.add_argument("--config", type=Path, help="device configuration")
     ap.add_argument("--font-dir", type=Path, default=root / "resources/fonts",
                     help="directory with MiSansVF.ttf, KirkMono-Regular.ttf and KirkMono-OFL.txt")
-    ap.add_argument("--out", type=Path,
-                    help="output image")
-    args = select_firmware(ap)
-    stock = VENDOR[args.device]
+    ap.add_argument("--out", type=Path, help="output image")
+    args = ap.parse_args()
     args.config = args.config or root / "devices" / f"{args.device}.toml"
     args.out = args.out or root / "target" / f"skyward-{args.device}.img"
 
-    for output in (args.out, args.save_stock):
-        if output is not None and output.exists():
-            sys.exit(f"refusing to overwrite {output}")
-    if args.save_stock and args.save_stock.resolve() == args.out.resolve():
-        sys.exit("stock copy and output must use different paths")
-
+    if args.out.exists():
+        sys.exit(f"refusing to overwrite {args.out}")
     for label, path in (
-        ("stock input", args.ota or args.stock),
+        ("stock input", args.stock),
         ("skyward binary", args.binary),
         ("system-init binary", args.system_init),
         ("device configuration", args.config),
@@ -165,12 +156,16 @@ def main():
         if not path.is_file():
             sys.exit("missing %s: %s" % (label, path))
 
-    img = extract(args.ota, args.device) if args.ota else checked(args.stock.read_bytes(), args.device)
+    img = args.stock.read_bytes()
+    require(len(img) == SIZE and img[:8] == b"VNDRBOOT", f"{args.stock} is not a {SIZE}-byte vendor_boot image")
     require(struct.unpack_from("<II", img, 8) == (4, PAGE), "expected vendor_boot v4, page 4096")
-    if args.save_stock:
-        write_new(args.save_stock, img)
-    if img[:8] != b"VNDRBOOT":
-        sys.exit("%s is not a vendor_boot image" % args.stock)
+    row = {
+        "name": "小米 18",
+        "partition": "vendor_boot",
+        "mib": 128,
+        "version": args.version,
+        "sha256": hashlib.sha256(img).hexdigest(),
+    }
     part = len(img)
 
     rsize, = struct.unpack("<I", img[24:28])
@@ -231,9 +226,9 @@ def main():
         "skyward/" + f: (args.font_dir / f).read_bytes()
         for f in ("MiSansVF.ttf", "KirkMono-Regular.ttf", "KirkMono-OFL.txt")
     }
-    cfg = image_config(args.config.read_text(encoding="utf-8"), stock).encode("utf-8")
+    cfg = image_config(args.config.read_text(encoding="utf-8"), row).encode("utf-8")
     identity = tomllib.loads(cfg.decode("utf-8"))["device"]
-    require(identity["codename"] == args.device and identity["model"] == stock["name"].replace("小米", "Xiaomi"),
+    require(identity["codename"] == args.device and identity["model"] == row["name"].replace("小米", "Xiaomi"),
             "wrong device config")
     tprof = (root / "crates/skyward-pack/src/task_profiles.json").read_bytes()
     mtprc = (root / "crates/skyward-pack/src/mtp.rc").read_bytes()
@@ -242,7 +237,7 @@ def main():
     byname[b"system/bin/recovery"][0]["mode"] = 0o100755
     touched.add(b"system/bin/recovery")
     props = byname[b"prop.default"][2]
-    verify_identity(args.device, props)
+    verify_identity(args.device, props, args.version)
     # Preserve the stock ADB and OTA policy.
     drop = {b"ro.build.version.release", b"ro.build.version.security_patch", b"ro.vendor.build.security_patch"}
     byname[b"prop.default"][2] = b"".join(line for line in props.splitlines(keepends=True)
