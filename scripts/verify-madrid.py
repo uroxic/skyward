@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline verification of the Xiaomi 18 series vendor_boot layout and injected files."""
+"""Offline verification of the Xiaomi 18 vendor_boot layout and injected files."""
 import argparse
 import hashlib
 import struct
@@ -7,7 +7,6 @@ import runpy
 from pathlib import Path
 
 from madrid_stock import DEFAULT, SIZE, VENDOR, checked, require, select_firmware, verify_identity
-from verify_recovery import verify_properties
 from firmware_catalog import image_config
 import tomllib
 
@@ -19,14 +18,27 @@ def digest(b):
     return hashlib.sha256(b).hexdigest()
 
 
+def verify_properties(device, stock, image):
+    # The OTA release and the recovery ramdisk's own incremental build are
+    # not interchangeable. The exact stock partition is pinned by SHA-256.
+    # Mirror skyward-pack's BUILD_VERSION exclusions, comparing all other
+    # properties byte for byte (including incremental, ADB and OTA policy).
+    excluded = {b"ro.build.version.release", b"ro.build.version.security_patch",
+                b"ro.vendor.build.security_patch"}
+    expected = b"".join(line for line in stock.splitlines(keepends=True)
+                        if line.partition(b"=")[0] not in excluded)
+    require(f"ro.product.system.device={device}".encode() in stock.splitlines(), "stock device mismatch")
+    require(image == expected, "recovery properties differ from checked stock")
+
+
 def inspect(img):
     require(len(img) == SIZE and img[:8] == b"VNDRBOOT", "not a full vendor_boot")
     require(struct.unpack_from("<II", img, 8) == (4, 4096), "bad version or pages")
     align = lambda n: (n + 4095) & ~4095
     header, dtb = struct.unpack_from("<II", img, 2096)
     table, count, entry, config = struct.unpack_from("<IIII", img, 2112)
-    # DTB size varies by model and firmware; the checked stock image is
-    # authoritative. The full header, DTB and bootconfig are compared below.
+    # DTB size varies by firmware; the checked stock image is authoritative.
+    # The full header, DTB and bootconfig are compared below.
     require((header, table, count, entry) == (2128, 324, 3, 108) and dtb > 0 and config > 0, "layout changed")
     size, = struct.unpack_from("<I", img, 24)
     r = align(header)

@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Supported devices / 支持的机型
-    url: https://github.com/kirklin/skyward#supported-devices
-    about: The phones Skyward is built for, and the system version of each. / Skyward 支持的手机，以及每款手机对应的系统版本。
+    url: https://github.com/uroxic/skyward/blob/main/README.md#支持的机型
+    about: This project supports only the Xiaomi 18 (venice). / 本项目只支持小米 18（venice）。
   - name: Newest release / 最新版本
-    url: https://github.com/kirklin/skyward/releases/latest
-    about: The images for every supported phone. / 每款支持的手机的镜像。
+    url: https://github.com/uroxic/skyward/releases/latest
+    about: The Xiaomi 18 images. / 小米 18 的镜像。

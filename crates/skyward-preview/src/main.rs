@@ -181,7 +181,7 @@ fn main() -> Result<()> {
         eprintln!("axis {tag}: {min}..{max} (default {def})");
     }
 
-    let cfg = DeviceConfig::load(root.join("devices/nezha.toml"))?;
+    let cfg = DeviceConfig::load(root.join("devices/venice.toml"))?;
     let (w, h) = (cfg.display.width, cfg.display.height);
     let ppd = cfg.display.density as f32 / 160.0;
     let light = Theme::light(w, h, ppd);
@@ -207,7 +207,7 @@ fn main() -> Result<()> {
         _ => {}
     }
 
-    let info = nezha(&cfg);
+    let info = xiaomi_18(&cfg);
     let pending = DeviceInfo { snapshot: SnapshotState::Snapshotted, ..info.clone() };
     let pattern = Data::Locked { user: 0, keys: Keys::Pattern, checking: false };
     // Whole pages, the way a long screenshot shows them. The About page's
@@ -2459,18 +2459,18 @@ fn whole_page(app: &mut App, f: &Fonts, info: &DeviceInfo) -> Canvas {
     c
 }
 
-/// Xiaomi 17 Ultra by Leica as `skyward info` read it on 2026-10-18 (the
-/// config supplies the SoC name, panel and screen size).
-fn nezha(cfg: &DeviceConfig) -> DeviceInfo {
+/// Xiaomi 18 sample values for page previews (the config supplies the SoC
+/// name, panel and screen size).
+fn xiaomi_18(cfg: &DeviceConfig) -> DeviceInfo {
     DeviceInfo {
-        model: "Xiaomi 17 Ultra by Leica".into(),
+        model: "Xiaomi 18".into(),
         codename: cfg.device.codename.clone(),
         soc: cfg.device.soc.clone(),
         cpu: Some(Cpu { cores: 8, max_khz: Some(4_608_000) }),
         ram_kib: Some(15_472_464),
         panel: Some((cfg.display.width, cfg.display.height)),
         screen: cfg.display.diagonal,
-        os_version: Some("OS4.0.4.0.XPACNXM".into()),
+        os_version: Some("OS4.0.6.0.XEQCNXM".into()),
         android: Some("17".into()),
         locale: Some("zh-CN".into()),
         time_zone: Some("Asia/Shanghai".into()),
@@ -2615,7 +2615,7 @@ fn render_tablet(out: &Path, cfg: &DeviceConfig, fonts: &Fonts, lang: Lang, pane
     let ppd = density as f32 / 160.0;
     let corner_radius = 25.0 * ppd;
 
-    let mut info = nezha(cfg);
+    let mut info = xiaomi_18(cfg);
     info.panel = Some((tw, th));
 
     if !skyward_ui::theme::is_split(tw, th, ppd) {

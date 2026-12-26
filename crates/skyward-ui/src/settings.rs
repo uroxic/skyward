@@ -264,7 +264,7 @@ impl Kept {
     /// recovery needs before its pages are up: as the settings held say,
     /// and with none held, as a recovery starts with.
     pub fn adb_for_device(&self, device: &str) -> bool {
-        if matches!(device, "madrid" | "hongkong" | "venice") && self.held().is_none() {
+        if device == "venice" && self.held().is_none() {
             return false;
         }
         self.adb()
@@ -442,12 +442,10 @@ mod tests {
 
     #[test]
     fn vendor_recovery_honours_an_explicit_adb_choice() {
-        for device in ["madrid", "hongkong", "venice"] {
-            assert!(!Kept::Nothing.adb_for_device(device));
-            assert!(!Kept::Unreadable.adb_for_device(device));
-            assert!(Kept::Held(Box::default()).adb_for_device(device));
-        }
-        assert_eq!(Kept::Nothing.adb_for_device("houji"), Kept::Nothing.adb());
+        assert!(!Kept::Nothing.adb_for_device("venice"));
+        assert!(!Kept::Unreadable.adb_for_device("venice"));
+        assert!(Kept::Held(Box::default()).adb_for_device("venice"));
+        assert_eq!(Kept::Nothing.adb_for_device("other"), Kept::Nothing.adb());
     }
 
     #[test]

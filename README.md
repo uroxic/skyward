@@ -4,27 +4,22 @@
 
 [![构建状态](https://github.com/uroxic/skyward/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/uroxic/skyward/actions/workflows/build.yml)
 
-面向小米与 REDMI 国行设备的第三方 Recovery。即使 Android 无法启动，也可以从 U 盘或电脑安装兼容的 ROM、检查分区、导出日志。需要读取内部存储时，能否解密取决于设备与系统版本。
+面向小米 18 国行设备的第三方 Recovery。即使 Android 无法启动，也可以从 U 盘或电脑安装兼容的 ROM、检查分区、导出日志。需要读取内部存储时，能否解密取决于设备与系统版本。
 
 > **第一次下载？** 先在下表核对手机型号和完整版本。优先选[公开发行版](https://github.com/uroxic/skyward/releases)；还没有匹配版本时，再看 [Actions 的临时构建](https://github.com/uroxic/skyward/actions/workflows/build.yml)。两边都没有时，不要用相近的版本替代。
 
 ## 支持的机型
 
-`main` 与发行草稿共用 **6 款机型、10 份镜像**。正式版和 Beta 指原厂系统底包，不代表 Skyward 的成熟度或真机验证进度。
+`main` 与发行草稿共用 **1 款机型、2 份镜像**（正式版与 Beta 各 1 份）。正式版和 Beta 指原厂系统底包，不代表 Skyward 的成熟度或真机验证进度。
 
 | 机型 | 正式版底包 | Beta 底包 | 目标分区 |
 | --- | --- | --- | --- |
-| 小米 18 Pro Max | OS4.0.36.0.XEOCNXM | OS4.0.100.2.XEOCNXM | `vendor_boot` |
-| 小米 18 Pro | OS4.0.36.0.XFRCNXM | OS4.0.100.2.XFRCNXM | `vendor_boot` |
 | 小米 18 | OS4.0.6.0.XEQCNXM | OS4.0.100.1.XEQCNXM | `vendor_boot` |
-| REDMI K100 Pro Max | OS4.0.9.0.XGNCNXM | OS4.0.100.1.XGNCNXM | `recovery` |
-| 小米 17 Ultra | OS4.0.9.0.XPACNXM | — | `recovery` |
-| 小米 14 | OS4.0.2.0.XNCCNXM | — | `recovery` |
 
 > [!IMPORTANT]
-> **先核对手机型号、完整系统版本和分区**。小米 18 系列没有独立的 `recovery` 分区，使用与当前系统匹配的 `vendor_boot`。其余三款使用 `recovery`。两类镜像不能互刷。小米 18 系列首次刷入或底包布局变化时仍需重新获取匹配镜像；在 Skyward 中安装系统更新或刷机包并开启「自动重新刷入 Skyward」时，安装结束会在重启前把 Skyward overlay 重新注入新原厂 `vendor_boot` 的 recovery 片段并重建 AVB，不认识的布局会拒绝修补。overlay 的实际改动条目由 `skyward/overlay.manifest` 显式记录；设置页还可手动把当前 Skyward 修补到选定的槽位 A 或 B，目标已有旧 Skyward 时会先清理旧 overlay 再按原厂规则应用新 overlay。
+> **先核对手机型号、完整系统版本和分区**。本项目只支持小米 18（`venice`）。它没有独立的 `recovery` 分区，必须使用与当前系统匹配的 `vendor_boot`。首次刷入或底包布局变化时仍需重新获取匹配镜像；在 Skyward 中安装系统更新或刷机包并开启「自动重新刷入 Skyward」时，安装结束会在重启前把 Skyward overlay 重新注入新原厂 `vendor_boot` 的 recovery 片段并重建 AVB，不认识的布局会拒绝修补。overlay 的实际改动条目由 `skyward/overlay.manifest` 显式记录；设置页还可手动把当前 Skyward 修补到选定的槽位 A 或 B，目标已有旧 Skyward 时会先清理旧 overlay 再按原厂规则应用新 overlay。
 
-表内的「—」表示没有收录对应底包，不会改用其他渠道。其余 19 款[上游设备配置](devices/)仍可手动单选构建，不在日常自动构建和本分支六机型验证范围内。详见[设备适配记录](docs/xiaomi-devices.md)。
+底包清单只保留小米 18 的正式版和 Beta，不使用相近版本替代。详见[设备说明](docs/xiaomi-devices.md)。
 
 ## 获取构建包
 
@@ -33,14 +28,14 @@
 | [Releases · 公开发行版](https://github.com/uroxic/skyward/releases) | 日常使用 | 点击发行说明中对应机型下的完整版本号，再下载同一版的 `SHA256SUMS` |
 | [Actions · 临时构建](https://github.com/uroxic/skyward/actions/workflows/build.yml) | 测试新提交 | 登录 GitHub，打开 `main` 最近一次成功的运行，在「下载清单与校验值」中选择版本。产物保留 7 天 |
 
-**示例**：REDMI K100 Pro Max 的 `OS4.0.100.1.XGNCNXM` 选 Beta 的 `recovery`，不能用正式版的 `OS4.0.9.0.XGNCNXM` 替代。`tools` 是内部工具，不是刷机包。
+**示例**：小米 18 的 `OS4.0.100.1.XEQCNXM` 是 Beta，正式版为 `OS4.0.6.0.XEQCNXM`，两个渠道不能混用。`tools` 是内部工具，不是刷机包。
 
 下载后对照同次构建的 `SHA256SUMS` 校验 **ZIP**。Windows 使用 `Get-FileHash .\文件名.zip -Algorithm SHA256`，Linux 使用 `sha256sum 文件名.zip`。一致后再解压，压缩包内应只有一个 `.img`。
 
 <details>
 <summary>维护者：手动构建与发行草稿</summary>
 
-在 Actions 选择 **Run workflow**，按手机名称和渠道构建。「全部渠道」仅构建已收录的组合；指定不存在的 Beta 不会回退到正式版。推送 `main` 或手动运行均不创建发行版。只有匹配版本的标签推送才会生成草稿，须人工确认后公开。详见[发行维护指南](docs/releasing.md)。
+在 Actions 选择 **Run workflow**，按渠道构建小米 18 镜像。「全部渠道」同时生成正式版和 Beta；指定不存在的底包不会回退到另一渠道。推送 `main` 或手动运行均不创建发行版。只有匹配版本的标签推送才会生成草稿，须人工确认后公开。详见[发行维护指南](docs/releasing.md)。
 
 </details>
 
@@ -49,7 +44,7 @@
 - Bootloader 已解锁；已备份重要数据，并保留与当前系统匹配的原厂分区镜像和可用恢复途径。
 - 下载的是 **Recovery 镜像压缩包**，不是 HyperOS 系统 OTA。不要直接把 ZIP 当作系统更新包安装。先确认设备实际分区布局、当前槽位和快照状态，不确定时不要刷入或切槽。
 - 构建成功仅表示编译和自动检查通过，不保证所有底包在真机上的触控、解密、通信和启动都正常。反馈时请提供机型、完整系统版本、目标分区、构建编号和脱敏日志。
-- 机内「Skyward 更新」已改为读取本地 `.img` 文件来更新自身，不再联网下载：独立 `recovery` 设备写入 recovery 分区；小米 18 系列只替换现有 `vendor_boot` 中的 Skyward overlay 并保留原厂部分，不会整份刷写 `vendor_boot`（整份镜像刷写仍在安装页面进行）。本地镜像请从上方本仓库入口获取。
+- 机内「Skyward 更新」已改为读取本地 `.img` 文件来更新自身，不再联网下载：小米 18 只替换现有 `vendor_boot` 中的 Skyward overlay 并保留原厂部分，不会整份刷写 `vendor_boot`（整份镜像刷写仍在安装页面进行）。本地镜像请从上方本仓库入口获取。
 
 ## 功能概览
 
@@ -91,7 +86,7 @@
 
 刷机包的安装脚本可以使用 `7za` 和 `zstd`，支持刷入 super 镜像使用 zstd 压缩的第三方 ROM；`unzip -p` 边解压边输出镜像。安装脚本还可以使用 `avbctl` 关闭验证启动的校验，使用 `resetprop` 读取和设置属性。镜像还附带一个最小 BusyBox，只在原厂与 Skyward 都没有同名命令时提供 `awk`、`bzip2`/`xz` 系列、`wget`、`poweroff`、`halt`、`fdisk`、`less`、`hexdump`、`ping`、`tftp` 和 `start-stop-daemon` 等 applet。
 
-安装页的「拦截重启/关机指令」默认开启：脚本运行期间会拒绝 `reboot`、`poweroff`、`halt`、`shutdown`、`setprop sys.powerctl`、`resetprop sys.powerctl` 以及直接调用 `reboot(2)`，脚本结束后恢复原命令。Xiaomi 18 系列安装系统更新或刷机包后，会在重启前自动把 Skyward 的 recovery overlay 重新写入新的原厂 `vendor_boot`；设置页的 vendor_boot 区域也可以手动修补槽位 A 或 B。
+安装页的「拦截重启/关机指令」默认开启：脚本运行期间会拒绝 `reboot`、`poweroff`、`halt`、`shutdown`、`setprop sys.powerctl`、`resetprop sys.powerctl` 以及直接调用 `reboot(2)`，脚本结束后恢复原命令。小米 18 安装系统更新或刷机包后，会在重启前自动把 Skyward 的 recovery overlay 重新写入新的原厂 `vendor_boot`；设置页的 vendor_boot 区域也可以手动修补槽位 A 或 B。
 
 分区镜像按内容识别：boot、init_boot、vendor_boot、recovery、dtbo、vbmeta 和整个 super 的镜像各自刷入对应的分区；包含 erofs、ext4 或 f2fs 文件系统的镜像可以刷入当前槽位在 super 中的任何一个逻辑分区，刷入前这个逻辑分区会调整为镜像的大小，和 fastbootd 的做法相同。内容无法识别的镜像按文件名刷入同名的分区，例如 `modem.img` 刷入 modem，这个分区必须在两个槽位各有一份，或者是 super 中的逻辑分区。文件名取第一个点之前的部分，并去掉槽位后缀，所以 `system_a.sparse.img` 对应 system。adb sideload 发送的镜像没有文件名：内容无法确定分区的时候，选择分区的页面会列出所有可以刷入的分区，由你选择之后再刷入。选择分区的页面显示每个分区的容量，容纳不下镜像的分区不能选择。sparse 格式的镜像在刷入时展开。系统更新尚未合并的时候，暂不刷入 super 和其中的逻辑分区。
 
@@ -99,7 +94,7 @@
 
 ![系统更新截图](slides/zh-CN/out/05-updates.png)
 
-系统更新仍可联网下载完整 OTA 包。「Skyward 更新」改为从内部存储或 U 盘选择 `.img` 文件更新自身：校验为适用于本机的 Skyward 镜像后，独立 `recovery` 设备写入 recovery 分区；小米 18 系列只把新镜像的 Skyward overlay 替换进现有 `vendor_boot`（旧 Skyward overlay 会先清理，原厂基底保留），不会整份刷写 `vendor_boot`。整份 `vendor_boot` 镜像仍通过安装页面作为镜像/卡刷包刷入。
+系统更新仍可联网下载完整 OTA 包。「Skyward 更新」改为从内部存储或 U 盘选择 `.img` 文件更新自身：校验为适用于本机的 Skyward 镜像后，小米 18 只把新镜像的 Skyward overlay 替换进现有 `vendor_boot`（旧 Skyward overlay 会先清理，原厂基底保留），不会整份刷写 `vendor_boot`。整份 `vendor_boot` 镜像仍通过安装页面作为镜像/卡刷包刷入。
 
 ### 备份和恢复
 
@@ -140,7 +135,7 @@
 ### 其他功能
 
 - 重启到系统、recovery、fastboot、bootloader 和 EDL，切换启动槽位
-- Xiaomi 18 系列安装后自动回写 `vendor_boot` recovery overlay；设置页可手动修补槽位 A/B 的 `vendor_boot`（含旧 Skyward overlay 清理与 `skyward/overlay.manifest` 动态维护）
+- 小米 18 安装后自动回写 `vendor_boot` recovery overlay；设置页可手动修补槽位 A/B 的 `vendor_boot`（含旧 Skyward overlay 清理与 `skyward/overlay.manifest` 动态维护）
 - 「Skyward 更新」从本地 `.img` 文件更新自身，不走联网下载；小米 18 只替换现有 `vendor_boot` 的 Skyward overlay
 - `lineflash/` 提供 fastboot 线刷批处理脚本（`flash_skyward.bat`），目录只带 Skyward overlay 文件而不是完整 `vendor_boot`：默认输入数字选择 active / A / B / 双槽位（也可用 `--slot active|a|b|both`），强制对所选的旧 Skyward 槽位走 replace、对 stock 槽位走 apply，保留原厂 `vendor_boot` 部分后写回；脚本在 shell 输出带时间戳日志，并默认写入 `lineflash/flash_skyward.log`（`--log` / `--no-log` 可调整），同时默认把各槽位本次刷写前后的镜像保存在 `lineflash/bak`（`--keep` / `--no-keep` 可调整）；整份 `vendor_boot` 刷写仍在安装页进行。详见[线刷更新说明](docs/lineflash.md)
 - 安装页可拦截安装脚本的重启/关机指令（默认开启）
@@ -173,13 +168,13 @@ Skyward 可以在手机自身分区中的系统旁边安装第二系统，主系
 
 没有自带 init_boot 镜像的系统，从 Skyward 生成的 init_boot 镜像启动。其中的程序按照主系统第一阶段的方式加载第一阶段的内核模块，包括模块之间的软依赖和内核命令行中给模块的参数，然后在 data 分区中找到根文件系统，挂载之后运行其中的 `init`。启动过程中出现任何错误，这个程序都会进入 Skyward，和主系统启动失败时进入 recovery 一样：它在 misc 中留下原因，把当前槽位 recovery 分区中的 ramdisk 按照 bootloader 启动 recovery 时内核解包的方式解包到自己的 ramdisk 上，然后交给 Skyward 的第一个程序运行，所以无论 bootloader 怎样处理重启，都能进入 Skyward。Skyward 显示原因；用户在“双系统”中切换之前，下次启动的仍是第二系统。启动长时间没有进展时，这个程序改为重启到 recovery；交给第二系统之前手机重启的话，下次启动时它会在 misc 中看到同样的请求，先进入 Skyward。两种方式都无法进入 Skyward 时，手机停留在出错的地方，不会反复启动同一个系统。自带第一阶段 ramdisk 的系统可以运行 Skyward 放在 `/skyward/map` 的程序，它把根文件系统映射为块设备，并输出设备节点的路径。每次切换到第二系统，Skyward 都用自己带的程序写入第二系统的 init_boot 镜像，所以更新 Skyward 以后，第二系统也用新的程序启动。
 
-正在运行的系统也可以请求切换：在 misc 中写入 `boot-recovery` 和 `--switch_system=installed`，或者 `--switch_system=` 加上第二系统的 `id`，然后重启到 recovery。bootloader 仍然启动这个槽位的话（小米 13 Ultra 连着 USB 线时可能这样），Skyward 的程序会在下次启动时在 misc 中看到这个请求，先进入 Skyward。
+正在运行的系统也可以请求切换：在 misc 中写入 `boot-recovery` 和 `--switch_system=installed`，或者 `--switch_system=` 加上第二系统的 `id`，然后重启到 recovery。bootloader 仍然启动这个槽位的话（部分设备的 bootloader 在连着 USB 线时可能这样），Skyward 的程序会在下次启动时在 misc 中看到这个请求，先进入 Skyward。
 
 </details>
 
 ## 本地构建
 
-请使用 Linux 或 WSL，准备 Python 3.11+、[仓库指定的 Rust 工具链](rust-toolchain.toml)、Android NDK r29、cargo-ndk 4.1.2 和 lz4 命令。小米 18 系列还需 Python lz4 模块。以下以小米 14 正式版为例，从仓库根目录执行，输出路径应为空。
+请使用 Linux 或 WSL，准备 Python 3.11+、[仓库指定的 Rust 工具链](rust-toolchain.toml)、Android NDK r29、cargo-ndk 4.1.2 和 lz4 命令。小米 18 还需 Python lz4 模块。以下以小米 18 正式版为例，从仓库根目录执行，输出路径应为空。
 
 ```sh
 cargo ndk -t arm64-v8a --platform 30 build --locked --release -p skyward
@@ -191,9 +186,9 @@ cp target/aarch64-linux-android/release/skyward target/release/skyward-pack tool
 cp target/system-init/aarch64-linux-android/release/system-init tools/
 
 python3 scripts/ci_matrix.py
-python3 scripts/device_image.py info --device houji --track stable
-python3 scripts/device_image.py fetch --device houji --track stable --stock stock/houji.img
-python3 scripts/device_image.py pack --device houji --track stable --stock stock/houji.img --out out/houji/recovery.img
+python3 scripts/device_image.py info --device venice --track stable
+python3 scripts/device_image.py fetch --device venice --track stable --stock stock/venice.img
+python3 scripts/device_image.py pack --device venice --track stable --stock stock/venice.img --out out/venice/vendor_boot.img
 ```
 
 每一步的机型、渠道和底包版本必须一致。版本以[正式版清单](ci/devices.toml)和 [Beta 清单](ci/beta.toml)为准，历史底包需显式指定。完整流程见[构建工作流](.github/workflows/build.yml)。
@@ -232,7 +227,7 @@ cargo run --release -p skyward-preview -- target/preview --lang en
 
 ## 致谢
 
-本项目由社区利用业余时间维护，为爱发电。感谢 Kirk Lin（[`kirklin/skyward`](https://github.com/kirklin/skyward)）从零开发基于 Rust 的 Skyward，感谢 [`yujianwudi/skyward`](https://github.com/yujianwudi/skyward) 分支提供的六机型适配与构建工作基础，感谢 `miyangyang/Skyward-madrid` 为小米 18 Pro Max 适配提供参考，也感谢每位测试与反馈的用户。本项目并非小米官方发行版。
+本项目由社区利用业余时间维护，为爱发电。感谢 Kirk Lin（[`kirklin/skyward`](https://github.com/kirklin/skyward)）从零开发基于 Rust 的 Skyward，感谢 [`yujianwudi/skyward`](https://github.com/yujianwudi/skyward) 分支提供的构建与设备适配工作基础，感谢 `miyangyang/Skyward-madrid` 提供的参考，也感谢每位测试与反馈的用户。本项目并非小米官方发行版。
 
 ## 许可证
 

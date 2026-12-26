@@ -10,7 +10,7 @@ import device_image
 import firmware_catalog as catalog
 from firmware_catalog import ROOT, require
 
-ALL_PHONES = "全部适配机型"
+ALL_PHONES = "小米 18"
 
 
 def version_tag():
@@ -29,7 +29,7 @@ def stem(job, revision):
 
 
 def builds(device=ALL_PHONES, track=catalog.ALL_TRACKS, tag=""):
-    """Main and version tags share one inventory. Manual runs may select a subset."""
+    """Main and version tags share the Xiaomi 18 inventory (stable and Beta)."""
     stable = catalog.load(ROOT / catalog.MANIFEST)
     beta = catalog.load(ROOT / catalog.BETA_MANIFEST)
     require(set(stable) == set(catalog.SUFFIXES) and beta.keys() <= stable.keys(), "底包清单与适配机型不一致")
@@ -38,7 +38,7 @@ def builds(device=ALL_PHONES, track=catalog.ALL_TRACKS, tag=""):
     require(len(set(names.values())) == len(names), "机型显示名称重复")
     if tag:
         require(tag == version_tag(), "标签与工作区版本不一致")
-        require(device == ALL_PHONES and track == catalog.ALL_TRACKS, "发行标签必须构建全部适配机型与渠道")
+        require(device == ALL_PHONES and track == catalog.ALL_TRACKS, "发行标签必须构建小米 18 的全部渠道")
     selected = list(stable) if device == ALL_PHONES else [k for k, n in names.items() if n == device]
     require(selected, "请选择列表内的机型")
     tracks = list(catalog.MANIFESTS) if track == catalog.ALL_TRACKS else [catalog.track_id(track)]

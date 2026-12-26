@@ -67,7 +67,7 @@ struct Cli {
 enum Cmd {
     /// Print what the About page shows, plus a partition summary.
     Info {
-        /// Device configuration, e.g. devices/nezha.toml.
+        /// Device configuration, e.g. devices/venice.toml.
         #[arg(long)]
         config: String,
     },
@@ -800,7 +800,7 @@ fn recovery() -> Result<()> {
             .with_context(|| format!("open {} to the recovery's other users", skyward_sys::RUN))?;
         skyward_sys::keep_log(Path::new(skyward_sys::LOG))?;
         let cfg = DeviceConfig::load(Path::new("/").join(ramdisk::CONFIG))?;
-        // The Xiaomi 18 series uses vendor_boot. First start must not expose an
+        // Xiaomi 18 uses vendor_boot. First start must not expose an
         // unauthenticated root shell. Honour an existing explicit choice.
         #[cfg(target_os = "android")]
         let kept = settings::read()?;

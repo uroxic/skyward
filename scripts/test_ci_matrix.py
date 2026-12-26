@@ -1,4 +1,4 @@
-"""Guard the shared build plan and both README tables."""
+"""Guard the Xiaomi 18 build plan and both README tables."""
 
 import unittest
 
@@ -7,6 +7,16 @@ import firmware_catalog as catalog
 
 
 class BuildPlan(unittest.TestCase):
+    def test_only_xiaomi_18_profiles_and_pins_are_present(self):
+        root = catalog.ROOT
+        profiles = sorted(p.stem for p in (root / "devices").glob("*.toml"))
+        self.assertEqual(profiles, ["venice"])
+        stable = catalog.load(root / catalog.MANIFEST)
+        beta = catalog.load(root / catalog.BETA_MANIFEST)
+        self.assertEqual(set(stable), {"venice"})
+        self.assertEqual(set(beta), {"venice"})
+        self.assertFalse((root / "ci/history").exists())
+
     def test_main_uses_only_current_pins_and_has_no_duplicates(self):
         rows = matrix.builds()
         expected = {(device, track): pin for track, path in catalog.MANIFESTS.items()
@@ -35,28 +45,28 @@ class BuildPlan(unittest.TestCase):
                                               for name, items in expected.items()])
 
     def test_manual_selection_uses_names_and_never_falls_back(self):
-        self.assertEqual(len(matrix.builds(track="正式版")), 6)
-        self.assertEqual(len(matrix.builds(track="Beta")), 4)
-        self.assertEqual([j["track"] for j in matrix.builds("小米 14")], ["stable"])
-        self.assertEqual([j["track"] for j in matrix.builds("小米 18 Pro")], ["stable", "beta"])
-        self.assertEqual(matrix.builds("REDMI K100 Pro Max", "Beta")[0]["partition"], "recovery")
-        self.assertEqual(matrix.builds("小米 18 Pro Max", "Beta")[0]["partition"], "vendor_boot")
-        for device, channel in [("小米 17 Ultra", "Beta"), ("小米 14", "Beta"),
-                                ("小米 18", "test"), ("../devices", "正式版")]:
+        self.assertEqual(len(matrix.builds(track="正式版")), 1)
+        self.assertEqual(len(matrix.builds(track="Beta")), 1)
+        self.assertEqual([j["track"] for j in matrix.builds("小米 18")], ["stable", "beta"])
+        self.assertEqual(matrix.builds("小米 18", "Beta")[0]["partition"], "vendor_boot")
+        for device, channel in [("小米 18 Pro", "Beta"), ("小米 14", "Beta"),
+                                ("小米 18", "test"), ("../devices", "正式版"),
+                                ("小米 13", "正式版")]:
             with self.assertRaises(ValueError):
                 matrix.builds(device, channel)
 
-    def test_releases_match_main_and_upstream_devices_remain_manual(self):
+    def test_releases_match_main_and_unsupported_devices_are_rejected(self):
         version = catalog.load(catalog.ROOT / "Cargo.toml")["workspace"]["package"]["version"]
         rows = matrix.builds(tag="v" + version)
         self.assertEqual(rows, matrix.builds())
-        self.assertEqual(len(rows), 10)
-        self.assertEqual(len({matrix.stem(j, "v" + version) for j in rows}), 10)
-        self.assertEqual(len({matrix.stem(j, "a" * 40) for j in rows}), 10)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(len({matrix.stem(j, "v" + version) for j in rows}), 2)
+        self.assertEqual(len({matrix.stem(j, "a" * 40) for j in rows}), 2)
         with self.assertRaises(ValueError):
-            matrix.builds("小米 14", tag="v" + version)
+            matrix.builds("小米 18 Pro", tag="v" + version)
         with self.assertRaises(ValueError):
             matrix.builds(track="Beta", tag="v" + version)
-        self.assertEqual(matrix.builds("小米 13")[0]["firmware"], "")
+        with self.assertRaises(ValueError):
+            matrix.builds("小米 13")
         with self.assertRaises(ValueError):
             matrix.builds(tag="v-invalid")

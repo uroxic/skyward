@@ -3,7 +3,7 @@ run-name: >-
   Skyward · ${{
     github.event_name == 'workflow_dispatch' && format('{0} · {1}', inputs.device, inputs.track)
     || github.ref_type == 'tag' && format('发行草稿 · {0}', github.ref_name)
-    || '六款机型 · 正式版 + Beta'
+    || '小米 18 · 正式版 + Beta'
   }} · #${{ github.run_number }}
 
 on:
@@ -13,39 +13,14 @@ on:
   workflow_dispatch:
     inputs:
       device:
-        description: 机型（默认构建六款适配机型，其他上游机型可单选）
+        description: 机型（仅支持小米 18）
         type: choice
         required: true
-        default: 全部适配机型
+        default: 小米 18
         options:
-          - 全部适配机型
-          - 小米 18 Pro Max
-          - 小米 18 Pro
           - 小米 18
-          - REDMI K100 Pro Max
-          - 小米 17 Ultra
-          - 小米 14
-          - 小米 13
-          - 小米 13 Pro
-          - 小米 13 Ultra
-          - 小米 14 Pro
-          - 小米 14 Ultra
-          - 小米 15
-          - 小米 15 Pro
-          - 小米 15 Ultra
-          - 小米 17
-          - 小米 17 Pro
-          - 小米 17 Pro Max
-          - 小米 17 Max
-          - REDMI K60 Pro
-          - REDMI K80
-          - REDMI K80 Pro
-          - REDMI K90
-          - REDMI K90 Pro Max
-          - REDMI K90 Ultra
-          - REDMI K100 Pro
       track:
-        description: 原厂底包渠道（全部渠道只构建已收录的组合）
+        description: 原厂底包渠道（全部渠道同时构建正式版和 Beta）
         type: choice
         required: true
         default: 全部渠道
@@ -76,7 +51,7 @@ jobs:
       - id: plan
         name: 按已收录的版本生成构建清单
         env:
-          DEVICE: ${{ inputs.device || '全部适配机型' }}
+          DEVICE: ${{ inputs.device || '小米 18' }}
           TRACK: ${{ inputs.track || '全部渠道' }}
           TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
@@ -138,7 +113,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       DEVICE: ${{ matrix.device }}
@@ -285,6 +260,6 @@ jobs:
           mapfile -t assets < assets.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --draft --prerelease --verify-tag --latest=false \
-            --title "Skyward Recovery $GITHUB_REF_NAME · 小米与 REDMI 国行适配" \
+            --title "Skyward Recovery $GITHUB_REF_NAME · 小米 18 国行适配" \
             --notes-file notes.md "${assets[@]}" images/SHA256SUMS
           echo '发行草稿已保存。请在 Releases 核对附件和说明后手动发布。' >> "$GITHUB_STEP_SUMMARY"

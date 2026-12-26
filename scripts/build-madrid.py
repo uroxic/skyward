@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Build a Skyward vendor_boot image for the Xiaomi 18 series.
+"""Build a Skyward vendor_boot image for Xiaomi 18 (venice).
 
-These phones have no recovery partition: Skyward runs from the recovery ramdisk
-fragment inside vendor_boot.  This script takes the stock vendor_boot.img of
-the matching system build, injects the built Skyward programs, the device
-configuration and the fonts into that fragment, and rebuilds the AVB footer.
+Xiaomi 18 has no recovery partition: Skyward runs from the recovery ramdisk
+fragment inside vendor_boot.  This script takes the matching stock
+vendor_boot.img, injects the built Skyward programs, the device configuration
+and the fonts into that fragment, and rebuilds the AVB footer.
 
 It is based on the packing work of Skyward (GPL-3.0-or-later, Kirk Lin) and
-this fork's madrid bring-up.  It needs Python 3.11+ and the lz4 package:
+this fork's vendor_boot bring-up.  It needs Python 3.11+ and the lz4 package:
     pip install lz4
 """
 
@@ -125,7 +125,7 @@ def ent(name, mode, body, ino):
 def main():
     root = Path(__file__).resolve().parent.parent
     ap = argparse.ArgumentParser(
-        description="Build a Skyward vendor_boot image for the Xiaomi 18 series.",
+        description="Build a Skyward vendor_boot image for Xiaomi 18.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     ap.add_argument("--device", choices=VENDOR, default=DEFAULT)
@@ -243,7 +243,7 @@ def main():
     touched.add(b"system/bin/recovery")
     props = byname[b"prop.default"][2]
     verify_identity(args.device, props)
-    # Preserve each version's stock ADB and OTA policy, including the Pro Max.
+    # Preserve the stock ADB and OTA policy.
     drop = {b"ro.build.version.release", b"ro.build.version.security_patch", b"ro.vendor.build.security_patch"}
     byname[b"prop.default"][2] = b"".join(line for line in props.splitlines(keepends=True)
                                          if line.partition(b"=")[0] not in drop)

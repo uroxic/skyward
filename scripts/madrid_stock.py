@@ -1,4 +1,4 @@
-"""Read vendor_boot from a per-device pinned Xiaomi 18 series full OTA. Python 3.11+."""
+"""Read vendor_boot from the pinned Xiaomi 18 full OTA. Python 3.11+."""
 import bz2
 import hashlib
 import lzma
@@ -26,8 +26,8 @@ def select_firmware(parser):
     return args
 
 
-# Existing CLI invocations without --device still build the Pro Max.
-DEFAULT = "madrid"
+# The only supported device is Xiaomi 18 (venice).
+DEFAULT = "venice"
 SIZE = 128 << 20
 
 

@@ -13,8 +13,8 @@ ALL_TRACKS = "全部渠道"
 # Reviewed Android 17 build families, not a general Xiaomi versioning rule.
 # Stop on a new family (and review these pins) rather than guessing by OS number.
 FAMILIES = {"stable": "17OS4.0.", "beta": "17OS4.1."}
-VENDOR_BUILDS = {"madrid": "XEOCNXM", "hongkong": "XFRCNXM", "venice": "XEQCNXM"}
-SUFFIXES = {**VENDOR_BUILDS, "songyuan": "XGNCNXM", "nezha": "XPACNXM", "houji": "XNCCNXM"}
+VENDOR_BUILDS = {"venice": "XEQCNXM"}
+SUFFIXES = {**VENDOR_BUILDS}
 
 
 def require(ok, message):

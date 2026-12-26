@@ -35,9 +35,9 @@ class ReleaseNotes(unittest.TestCase):
         rows = [{"name": stem(j, self.sha) + ".zip", "id": i, "expired": False,
                  "size_in_bytes": 123, "digest": f"sha256:{i:064x}"} for i, j in enumerate(self.jobs, 1)]
         table, sums = notes.summary(self.jobs, self.sha, [{"name": "tools"}, *reversed(rows)], "test/run")
-        self.assertEqual(table.count("test/run/artifacts/"), 10)
+        self.assertEqual(table.count("test/run/artifacts/"), len(self.jobs))
         self.assertNotIn("tools", sums)
-        self.assertEqual(len(sums.splitlines()), 10)
+        self.assertEqual(len(sums.splitlines()), len(self.jobs))
         for item in rows:
             self.assertIn(item["digest"][7:] + "  " + item["name"], sums)
         for invalid in [rows[1:], rows + [rows[0]], rows + [{"name": "extra.zip"}],

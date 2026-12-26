@@ -21,7 +21,7 @@ MW = 1 << 20
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--device", default="venice", help="device codename (default: venice / 小米 18)")
+    ap.add_argument("--device", choices=("venice",), default="venice", help="device codename (only venice / 小米 18 is supported)")
     ap.add_argument("--track", choices=("stable", "beta"), default="stable")
     ap.add_argument("--version", default="OS4.0.8.0.XEQCNXM", help="full official version matching the stock image")
     ap.add_argument("--stock", type=Path, default=ROOT / "vendor_boot.img")

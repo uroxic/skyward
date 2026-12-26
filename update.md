@@ -1,6 +1,6 @@
 # Skyward 更新记录
 
-本文整理本分支相对上游 Skyward 增加的全部改动。面向 Xiaomi 18 系列（`vendor_boot` 机型）的 recovery overlay、安装脚本支持以及设置页修补功能都在这里说明。
+本文整理本分支相对上游 Skyward 增加的全部改动。当前仅支持小米 18（`venice`，`vendor_boot` 机型），其 recovery overlay、安装脚本支持以及设置页修补功能都在这里说明。
 
 ## 1. Xiaomi 18 `vendor_boot` 支持
 
@@ -10,11 +10,11 @@
   - 在 `skyward-bootimg` 中新增 LZ4 legacy HC level 12 压缩（`lz4_legacy_hc`），使移动端重新打包的 recovery fragment 与 `scripts/build-madrid.py` 的压缩行为一致。
   - OTA 或安装脚本结束前自动回写 Skyward：
     - `VendorKept::hold()` 在安装前从当前槽位的 `vendor_boot` 保存 overlay 和两个槽位安装前的摘要。
-    - 安装完成后，仅在开启「自动重新刷入 Skyward」且设备使用 `recovery` 分区或 `vendor_boot` recovery 时执行回写。
+    - 安装完成后，仅在开启「自动重新刷入 Skyward」且小米 18 使用 `vendor_boot` recovery 时执行回写。
     - 下一启动槽位如果已被写成非 Skyward，则重新写入 Skyward；另一个槽位只有在 `vendor_boot` 摘要发生变化且当前不含 Skyward 时才会回写。
     - 已包含 Skyward 的槽位不会被自动覆盖。
   - `patch_slot()` 支持手动把当前运行 Skyward 的 overlay 写入指定槽位 A 或 B，写入后重新读取分区校验。
-- Install 页增加「自动重新刷入 Skyward」开关；仅对带独立 `recovery` 分区或 `vendor_boot` recovery fragment 的设备显示。
+- Install 页增加「自动重新刷入 Skyward」开关；仅对小米 18 显示。
 - 自动回写只针对结构可识别的 Xiaomi 18 `vendor_boot`（v4、128 MiB、固定 header/table 布局、本地 AVB footer）；未知布局会拒绝修补并保留原镜像。
 
 ## 2. 最小 BusyBox 支持
@@ -75,9 +75,6 @@ replace <path>
 
 - 「Skyward 更新」页面不再联网检查或下载 GitHub release，改为从内部存储或 U 盘选择本地 `.img` 文件；选择页只显示 `.img` 文件。
 - 选择镜像前检查电量；镜像不是本机 Skyward 镜像、校验失败或布局不支持时不会写入任何内容。
-- 独立 `recovery` 分区设备：
-  - 读取原始 `.img`，用 `upgrade::check()` 校验 codename 和 Skyward recovery 镜像格式；
-  - 沿用 `upgrade::slots()` / `upgrade::write()`，写入下次启动槽位以及其他已包含 Skyward 的槽位的 recovery 分区。
 - Xiaomi 18 `vendor_boot` 设备：
   - 读取完整的 Skyward `vendor_boot` `.img`，只提取其中的 Skyward overlay；
   - 用 `vendor_boot::update_slots()` 选出下次启动槽位以及其他当前 `vendor_boot` 已包含 Skyward 的槽位；
@@ -179,7 +176,7 @@ replace <path>
 - `vendor_boot` 的手动 patch 来源是**当前启动槽位**的 Skyward 镜像；要获得新功能请先把最新镜像刷入当前槽位，再去 patch 另一个槽位。
 - 目标槽位已被其他分支替换了不在当前 overlay 清单中的原厂文件时，manifest 无法还原该原厂内容，当前会拒绝 patch 以避免留下错误状态。
 - 旧版镜像若没有 manifest，仍采用兼容的启发式清理；建议刷入带 manifest 的新镜像以获得完整清理保证。
-- 本地镜像更新要求选择 `.img` 文件；独立 recovery 镜像会整份写入 recovery 分区，只有 Xiaomi 18 的 `vendor_boot` 模式才走 overlay 替换逻辑。
+- 本地镜像更新要求选择 `.img` 文件；小米 18 的 `vendor_boot` 模式只走 overlay 替换逻辑，不整份写入分区。
 
 ## 13. 线刷文件夹 `lineflash/`
 

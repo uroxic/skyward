@@ -248,8 +248,8 @@ impl Inputs {
                 .is_some_and(|a| a.contains(AbsoluteAxisCode::ABS_MT_POSITION_X) && a.contains(AbsoluteAxisCode::ABS_MT_POSITION_Y));
             let keys = dev.supported_keys().is_some_and(|k| KEYS.iter().any(|c| k.contains(*c)));
             if direct && mt {
-                // Both digitizers on madrid and hongkong are DIRECT. Do not
-                // take the rear one as either the touchscreen or buttons.
+                // A DIRECT digitizer can be a rear panel rather than the main
+                // touchscreen; do not take it as either touch or buttons.
                 if self.panel.is_some() || !self.touch.accepts_panel(dev.name(), direct, mt) {
                     continue;
                 }

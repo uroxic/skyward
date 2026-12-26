@@ -12,7 +12,7 @@ $changes
 
 $table
 
-小米 18 系列没有独立的 `recovery` 分区。升级系统后需要重新核对 `vendor_boot` 版本。其余机型请以表格中的目标分区为准，不要互刷。
+小米 18 没有独立的 `recovery` 分区。升级系统后需要重新核对 `vendor_boot` 版本，不要与其他底包混用。
 
 ## 安装前核对
 
@@ -23,11 +23,11 @@ $table
 ## 已知限制与反馈
 
 - 自动打包和完整性校验不等同于实机测试。触控、解密、联网和系统更新需要按机型、底包分别验证。
-- 机内「Skyward 更新」已改为读取本地 `.img` 文件更新自身；小米 18 系列只替换现有 `vendor_boot` 中的 Skyward overlay，整份 `vendor_boot` 镜像仍通过安装页刷入。本项目镜像请以本页为准。
+- 机内「Skyward 更新」已改为读取本地 `.img` 文件更新自身；小米 18 只替换现有 `vendor_boot` 中的 Skyward overlay，整份 `vendor_boot` 镜像仍通过安装页刷入。本项目镜像请以本页为准。
 - 反馈请注明手机型号、完整系统版本、所选渠道、版本标签、复现步骤及脱敏日志。请勿提供锁屏密码或个人文件。
 
 ## 致谢
 
-感谢 Kirk Lin（`kirklin/skyward`）开发原项目，感谢 `yujianwudi/skyward` 分支提供的六机型适配与构建工作基础，感谢 `miyangyang/Skyward-madrid` 的小米 18 Pro Max 适配工作，也感谢参与测试与反馈的用户。本项目由社区为爱发电，非小米官方产品。
+感谢 Kirk Lin（`kirklin/skyward`）开发原项目，感谢 `yujianwudi/skyward` 分支提供的构建与设备适配工作基础，感谢 `miyangyang/Skyward-madrid` 提供的参考，也感谢参与测试与反馈的用户。本项目由社区为爱发电，非小米官方产品。
 
 [设备适配说明]($devices) · [许可协议]($license) · 构建提交：`$short`

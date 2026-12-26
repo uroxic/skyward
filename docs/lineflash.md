@@ -36,8 +36,8 @@ lineflash/
 - Windows 10/11，自带 Windows PowerShell 5.1+；脚本内嵌 C# 处理二进制，不需要 Python。
 - 手机已解锁，连接电脑并进入 fastboot / fastbootd。
 - 设备的 bootloader 或 fastbootd 支持 `fetch vendor_boot`（Android 12+ 的 `fastboot fetch` 协议；部分 bootloader 不实现读取分区）。
-- 仅适用于 Xiaomi 18 系列 128 MiB、vendor_boot v4 布局；使用独立 `recovery` 分区的机型不适用这套逻辑。
-- overlay 的 codename 必须与目标手机 `vendor_boot` 的 `ro.product.system.device` 一致。`lineflash/overlay/` 当前为 `venice`（小米 18）生成；其他机型需用 `scripts/build_lineflash_overlay.py` 重新生成。
+- 仅适用于小米 18（`venice`）128 MiB、`vendor_boot` v4 布局。
+- overlay 的 codename 必须与目标手机 `vendor_boot` 的 `ro.product.system.device` 一致，必须为 `venice`（小米 18）。
 
 `fetch` 是不可选的回退：如果设备不支持读取 `vendor_boot`，脚本会报错停止，不会写入分区。
 
@@ -123,7 +123,7 @@ python3 scripts/build_lineflash_overlay.py \
 
 注意：
 
-- 同机型不同底包版本通常只需要更新 `skyward/device.toml` 的 `[image_base]`（版本/底包哈希）；其他 overlay 文件来自当前 Skyward 源码构建和资源。
-- 跨机型必须用对应 `--device` 和 `devices/<codename>.toml` 重新生成；`device.toml` 含设备配置和 codename，不能直接把 venice 的 overlay 用于其他机型。
+- 同一机型不同底包版本通常只需要更新 `skyward/device.toml` 的 `[image_base]`（版本/底包哈希）；其他 overlay 文件来自当前 Skyward 源码构建和资源。
+- 本项目只保留 `venice` 设备配置，`scripts/build_lineflash_overlay.py --device` 也只接受 `venice`；`device.toml` 含设备配置和 codename，不能把 overlay 用于其他机型。
 - `scripts/build_lineflash_overlay.py` 默认只读取 `vendor_boot.img` 校验其 128 MiB 格式并计算 SHA-256，不会从镜像中提取 overlay 文件。
 - 更新 Skyward 二进制、字体、BusyBox 或设备配置后，应重新运行该脚本刷新 `lineflash/overlay/`。

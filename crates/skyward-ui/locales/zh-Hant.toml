@@ -634,7 +634,7 @@ partly_one = "槽位 {slot} 的 recovery 分割區僅寫入了部分內容，重
 partly_two = "槽位 {a} 和 {b} 的 recovery 分割區僅寫入了部分內容，重新啟動到復原模式可能無法進入 Skyward。請重新更新，完成後再重新啟動。"
 both_slots = "更新會寫入下次啟動的槽位，以及任何 recovery 或 vendor_boot 已包含 Skyward 的另一個槽位。"
 reboot_to_use = "更新完成後，重新啟動到復原模式即可使用新版本。"
-local_note = "所選的 .img 檔案會校驗是否為適用於本機的 Skyward 映像檔。小米 18 系列只會替換現有 vendor_boot 內的 Skyward overlay 並保留原廠部分；刷入整個 vendor_boot 映像檔仍在安裝頁面進行。"
+local_note = "所選的 .img 檔案會校驗是否為適用於本機的 Skyward 映像檔。小米 18 只會替換現有 vendor_boot 內的 Skyward overlay 並保留原廠部分；刷入整個 vendor_boot 映像檔仍在安裝頁面進行。"
 [settings]
 light_mode = "淺色模式"
 dark_mode = "深色模式"

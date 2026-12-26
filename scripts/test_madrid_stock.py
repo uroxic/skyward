@@ -1,4 +1,4 @@
-"""Offline regression tests for the per-device vendor_boot OTA reader."""
+"""Offline regression tests for the Xiaomi 18 vendor_boot OTA reader."""
 import bz2
 import hashlib
 import io
@@ -34,7 +34,7 @@ def response(data=b"abc", status=206, span="10-12"):
     return result
 
 
-class MadridReaderTests(unittest.TestCase):
+class VeniceReaderTests(unittest.TestCase):
     def test_ramdisk_region_alias_is_narrow_and_consistent(self):
         key = "venice"
         row = dict(VENDOR[key], track="stable", version="OS4.0.6.0.XEQCNXM")
@@ -50,7 +50,7 @@ class MadridReaderTests(unittest.TestCase):
             stock.verify_identity(key, props(version))
             stock.verify_identity(key, props(short))
             for bad in (props(short[:-2]), props(short.replace(b"XEQ", b"XFR")),
-                        props(short.replace(b".6.", b".7.")), props(short).replace(b"venice", b"hongkong"),
+                        props(short.replace(b".6.", b".7.")), props(short).replace(b"venice", b"other"),
                         props(short).replace(short, version, 1), props(short).replace(b"ro.odm.", b"ro.other."),
                         props(short) + b"ro.build.version.incremental=" + version):
                 with self.assertRaises(ValueError):

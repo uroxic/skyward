@@ -1,4 +1,4 @@
-//! Skyward's recovery in a Xiaomi 18 series `vendor_boot`: the recovery
+//! Skyward's recovery in a Xiaomi 18 `vendor_boot`: the recovery
 //! fragment inside the vendor boot image, holding stock recovery's ramdisk
 //! with Skyward's files laid over it.
 //!
@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 /// The partition that holds the recovery on these phones.
 const PARTITION: &str = "vendor_boot";
-/// The size of the vendor boot partition every Xiaomi 18 series build uses.
+/// The size of the Xiaomi 18 vendor_boot partition.
 pub const SIZE: usize = 128 << 20;
 const PAGE: usize = 4096;
 const FOOTER_LEN: usize = 64;

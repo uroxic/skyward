@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download only the selected Xiaomi 18 series vendor_boot from Xiaomi's full OTA."""
+"""Download only the selected Xiaomi 18 vendor_boot from Xiaomi's full OTA."""
 import argparse
 import time
 from concurrent.futures import ThreadPoolExecutor
