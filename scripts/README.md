@@ -28,17 +28,17 @@ python3 scripts/build_local_vendor_boot.py \
 ```bash
 python3 scripts/build_lineflash_overlay.py \
   --version OS4.0.8.0.XEQCNXM \
-  --stock vendor_boot.img
+  --stock stock/vendor_boot.img
 ```
 
-脚本默认读取 `tools/skyward`、`tools/system-init`、`resources/fonts/`、`crates/skyward-pack/src/task_profiles.json`、`crates/skyward-pack/src/mtp.rc`、`resources/busybox/busybox`、`devices/venice.toml` 和本地 `vendor_boot.img` 的身份信息，写入 `lineflash/overlay/`。可用 `--device`（仅 `venice`）、`--version`、`--stock`、`--out`、`--binary`、`--system-init` 覆盖默认值。
+脚本默认读取 `tools/skyward`、`tools/system-init`、`resources/fonts/`、`crates/skyward-pack/src/task_profiles.json`、`crates/skyward-pack/src/mtp.rc`、`resources/busybox/busybox`、`devices/venice.toml` 和本地 `stock/vendor_boot.img` 的身份信息，写入 `lineflash/overlay/`。可用 `--device`（仅 `venice`）、`--version`、`--stock`、`--out`、`--binary`、`--system-init` 覆盖默认值。
 
 `lineflash/flash_skyward.bat` 与 `lineflash/bin/` 是仓库中直接维护并上传的文件，不由 Python 生成；本脚本只更新 `lineflash/overlay/`。
 
 ## 检查 `vendor_boot` 镜像
 
 ```bash
-python3 scripts/inspect_vb.py vendor_boot.img out/venice/vendor_boot.img
+python3 scripts/inspect_vb.py stock/vendor_boot.img out/venice/vendor_boot.img
 ```
 
 输出的字段包括：

@@ -68,8 +68,8 @@ def main():
     ap.add_argument("--device", choices=("venice",), default="venice", help="device codename (only Xiaomi 18)")
     ap.add_argument("--version", default="OS4.0.8.0.XEQCNXM",
                     help="full stock version used for the overlay's build identity")
-    ap.add_argument("--stock", type=Path, default=ROOT / "vendor_boot.img",
-                    help="matching local stock vendor_boot.img (only its SHA-256 and layout are used)")
+    ap.add_argument("--stock", type=Path, default=ROOT / "stock" / "vendor_boot.img",
+                    help="matching local stock/vendor_boot.img (only its SHA-256 and layout are used)")
     ap.add_argument("--out", type=Path, default=ROOT / "lineflash" / "overlay")
     ap.add_argument("--binary", type=Path, default=ROOT / "tools" / "skyward")
     ap.add_argument("--system-init", type=Path, default=ROOT / "tools" / "system-init")

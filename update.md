@@ -71,11 +71,11 @@
 ## 6. 本地构建与文档
 
 - 本地脚本：
-  - `scripts/build_local_vendor_boot.py`：从本地原厂 `vendor_boot.img` 计算构建身份，生成并校验完整镜像，不依赖网络或外部清单；
+  - `scripts/build_local_vendor_boot.py`：从本地原厂 `stock/vendor_boot.img` 计算构建身份，生成并校验完整镜像，不依赖网络或外部清单；
   - `scripts/build_vendor_boot.py`：从小米 18 原厂镜像重建 overlay 与 AVB；
   - `scripts/verify_vendor_boot.py`：离线检查布局、原厂部分保留、程序/配置/字体/辅助程序、overlay manifest 与 AVB 摘要；
   - `scripts/build_lineflash_overlay.py`：只生成 `lineflash/overlay/`；
   - `scripts/inspect_vb.py`：检查分区布局、AVB、属性与 Skyward overlay。
 - 当前版本默认本地构建基线为 `OS4.0.8.0.XEQCNXM`，可通过 `--version` 指定与本地原厂镜像一致的完整版本。
-- 文档已整理为只描述小米 18、当前支持范围、构建基线与线刷/本地构建方式，不包含本机测试结果或构建产物哈希；`docs/releasing.md` 为手动发布检查清单，当前不创建 Release 或标签。
+- 文档已整理为只描述小米 18、当前支持范围、构建基线与线刷/本地构建方式，不包含本机测试结果或构建产物哈希；`docs/releasing.md` 为手动发布检查清单；GitHub Release 和标签仅由维护者确认后手动创建。
 - 删除 GitHub Actions 自动构建/草稿发行、底包渠道清单和在线抓取 OTA 脚本；`lineflash/`、`out/`、`tools/`、`target/`、日志与备份不提交到仓库。

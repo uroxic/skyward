@@ -111,7 +111,7 @@ flash_skyward.bat --help
 python3 scripts/build_lineflash_overlay.py
 ```
 
-脚本默认读取 `tools/skyward`、`tools/system-init`、`resources/fonts/`、`crates/skyward-pack/src/task_profiles.json`、`crates/skyward-pack/src/mtp.rc`、`resources/busybox/busybox`、`devices/venice.toml` 和 `vendor_boot.img` 的 SHA-256 身份，生成全部 overlay 文件；这些本地工具和原厂镜像不随仓库提交。
+脚本默认读取 `tools/skyward`、`tools/system-init`、`resources/fonts/`、`crates/skyward-pack/src/task_profiles.json`、`crates/skyward-pack/src/mtp.rc`、`resources/busybox/busybox`、`devices/venice.toml` 和 `stock/vendor_boot.img` 的 SHA-256 身份，生成全部 overlay 文件；这些本地工具和原厂镜像不随仓库提交。
 
 参数示例：
 
@@ -119,7 +119,7 @@ python3 scripts/build_lineflash_overlay.py
 python3 scripts/build_lineflash_overlay.py \
   --device venice \
   --version OS4.0.8.0.XEQCNXM \
-  --stock vendor_boot.img \
+  --stock stock/vendor_boot.img \
   --binary tools/skyward \
   --system-init tools/system-init \
   --out lineflash/overlay

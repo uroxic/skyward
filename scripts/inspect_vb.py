@@ -2,7 +2,7 @@
 """Inspect Xiaomi 18 vendor_boot dumps: layout, AVB, rollback index and overlay.
 
 Usage (from the repository root, with Python lz4 installed):
-    python3 scripts/inspect_vb.py vendor_boot.img [more.img ...]
+    python3 scripts/inspect_vb.py stock/vendor_boot.img [more.img ...]
 """
 import argparse
 import hashlib
