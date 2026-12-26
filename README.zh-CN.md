@@ -1,6 +1,6 @@
 # Skyward Recovery
 
-[简体中文主页](README.md) · [English](README.en.md) · [更新记录](update.md)
+[简体中文主页](README.md) · [English](README.en.md) · [与上游差异](changes.md)
 
 ## 支持的机型
 

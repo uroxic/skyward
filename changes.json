@@ -1,0 +1,979 @@
+{
+  "schema_version": 1,
+  "upstream": {
+    "repository": "https://github.com/kirklin/skyward",
+    "branch": "main",
+    "comparison_commit": "0fce28de9b520be712ba27d299f92a84df6d4258",
+    "comparison_commit_subject": "fix(install): count the partition a library bundle was opened from as in use, so that an install moves off it instead of stopping where it does not unmount"
+  },
+  "fork": {
+    "version": "0.6.1",
+    "supported_devices": [
+      "venice"
+    ],
+    "default_build_baseline": "OS4.0.8.0.XEQCNXM",
+    "notes": "本文件只记录相对上游基准提交的实际文件差异。同步上游后请更新 comparison_commit、summary 和 files；每条记录对应一个相对上游新增、修改或删除的路径。"
+  },
+  "summary": {
+    "added": 62,
+    "modified": 72,
+    "deleted": 25,
+    "total": 159
+  },
+  "files": [
+    {
+      "path": ".github/ISSUE_TEMPLATE/bug_report.yml",
+      "status": "modified",
+      "category": "github",
+      "description": "问题模板改为仅支持 Xiaomi 18（venice），更新示例系统版本，并把最新版本链接指向 uroxic/skyward 的 Releases。"
+    },
+    {
+      "path": ".github/ISSUE_TEMPLATE/config.yml",
+      "status": "modified",
+      "category": "github",
+      "description": "联系与 Releases 链接改指向 uroxic/skyward，并说明只支持 Xiaomi 18（venice）、发行包由维护者手动发布。"
+    },
+    {
+      "path": ".github/ISSUE_TEMPLATE/device_support.yml",
+      "status": "deleted",
+      "category": "github",
+      "description": "删除用于提交新机型、新系统版本或三方移植适配的 Device support Issue 模板。"
+    },
+    {
+      "path": ".github/ISSUE_TEMPLATE/feature_request.yml",
+      "status": "modified",
+      "category": "github",
+      "description": "功能请求模板中的机型示例从 Xiaomi 17 Max（byron）改为 Xiaomi 18（venice）。"
+    },
+    {
+      "path": ".github/PULL_REQUEST_TEMPLATE.md",
+      "status": "modified",
+      "category": "github",
+      "description": "PR 模板改为 vendor_boot 等本地改动示例，并把检查说明由“CI 会运行”改为可在本地执行的检查。"
+    },
+    {
+      "path": ".github/actions/setup/action.yml",
+      "status": "deleted",
+      "category": "github",
+      "description": "删除上游 CI 复合 Action（安装 Rust 工具链、Rust 缓存、Android NDK r29 与 cargo-ndk 4.1.2）。"
+    },
+    {
+      "path": ".github/workflows/build.yml",
+      "status": "deleted",
+      "category": "github",
+      "description": "删除上游 Build 工作流（标签/版本校验、主机与 NDK 测试、构建 skyward/system-init/skyward-pack、按 devices 矩阵打包并发布 Release）。"
+    },
+    {
+      "path": ".gitignore",
+      "status": "modified",
+      "category": "repo",
+      "description": "新增忽略本地构建/打包产物与目录（tools、out、stock、根目录 vendor_boot.img、skyward、skyward-pack、lineflash 备份与日志）以及 __pycache__/ 和 lineflash/bak/。"
+    },
+    {
+      "path": "Cargo.lock",
+      "status": "modified",
+      "category": "build",
+      "description": "更新锁文件依赖，为 skyward-bootimg 增加 gzip 与 LZ4 HC 所需的 flate2 和 lz4-sys。"
+    },
+    {
+      "path": "README.en.md",
+      "status": "added",
+      "category": "docs",
+      "description": "新增与中文首页对应的完整英文 README，仅描述 Xiaomi 18（venice），涵盖 vendor_boot 与 lineflash 注意事项、功能、双系统、本地构建与 overlay 生成、翻译说明与致谢。"
+    },
+    {
+      "path": "README.md",
+      "status": "modified",
+      "category": "docs",
+      "description": "将上游英文 README 重写为面向小米 18（venice）的中文项目首页：移除其他机型与独立 recovery 分区内容，补充 vendor_boot overlay、自动/手动重新刷入、lineflash、本地构建及与上游差异文档入口。"
+    },
+    {
+      "path": "README.zh-CN.md",
+      "status": "modified",
+      "category": "docs",
+      "description": "将上游完整中文 README 精简为导航页，指向中文首页 README.md、changes.md、docs/lineflash.md 以及本地构建和机型说明。"
+    },
+    {
+      "path": "changes.json",
+      "status": "added",
+      "category": "docs",
+      "description": "新增相对上游基准提交 0fce28d 的逐文件差异清单；记录每个新增/修改/删除文件的路径、状态、分类和中文改动说明，供后续同步上游时逐文件比对。"
+    },
+    {
+      "path": "changes.md",
+      "status": "added",
+      "category": "docs",
+      "description": "新增中文《与上游 kirklin/skyward 的差异》说明，替换原先的 update.md；按重要性记录本分支相对上游的差异、已同步的上游修复、小米 18 适配、构建/验证方式和已知限制，并说明 changes.json 的对照方式。"
+    },
+    {
+      "path": "crates/skyward-block/src/loopdev.rs",
+      "status": "modified",
+      "category": "vendor_boot",
+      "description": "以带 AUTOCLEAR 的 with_file/with_image 取代 attach；with_image 校验 APEX 载荷大小与对齐后拷入密封 memfd 再只读挂载，避免 loop 持有或篡改原文件，并同时供 Android 与 Linux 测试使用。"
+    },
+    {
+      "path": "crates/skyward-bootimg/Cargo.toml",
+      "status": "modified",
+      "category": "vendor_boot",
+      "description": "新增 flate2（zlib-rs 后端）与 lz4-sys 依赖，支持 gzip ramdisk 编解码和 liblz4 HC 压缩。"
+    },
+    {
+      "path": "crates/skyward-bootimg/src/lib.rs",
+      "status": "modified",
+      "category": "vendor_boot",
+      "description": "重新导出 Compression 与 lz4_legacy_hc，供打包器与 vendor_boot 重打包逻辑使用。"
+    },
+    {
+      "path": "crates/skyward-bootimg/src/ramdisk.rs",
+      "status": "modified",
+      "category": "vendor_boot",
+      "description": "新增按魔数识别 gzip / legacy LZ4 的 decode_any、保留原压缩格式的 encode_as，以及 liblz4 level 12 的 lz4_legacy_hc 与压缩往返测试。"
+    },
+    {
+      "path": "crates/skyward-config/src/lib.rs",
+      "status": "modified",
+      "category": "device_adaptation",
+      "description": "新增 OVERLAY/BUSYBOX ramdisk 常量，以及 Wlan.release、Owners.optional、Device.serve_wake_locks、Device.stage_vndk、Touch.input_name、Service.optional 等小米 18 配置项与校验；移除不再需要的 resume_delay_ms，并清理旧机型专属断言。"
+    },
+    {
+      "path": "crates/skyward-install/Cargo.toml",
+      "status": "modified",
+      "category": "vendor_boot",
+      "description": "将 skyward-bootimg 从开发依赖提升为正式依赖，供 vendor_boot 补丁与重打包使用。"
+    },
+    {
+      "path": "crates/skyward-install/src/commands.rs",
+      "status": "modified",
+      "category": "install_script",
+      "description": "新增 setprop 命令分发，并在安装脚本期间拦截 reboot、poweroff、halt、shutdown，返回失败和阻止提示；补充命令识别测试。"
+    },
+    {
+      "path": "crates/skyward-install/src/commands/resetprop.rs",
+      "status": "modified",
+      "category": "install_script",
+      "description": "在 SKYWARD_BLOCK_REBOOT 生效时拒绝通过 resetprop 写入 sys.powerctl，防止安装脚本重启或关机。"
+    },
+    {
+      "path": "crates/skyward-install/src/commands/setprop.rs",
+      "status": "added",
+      "category": "install_script",
+      "description": "新增安装脚本用 setprop 包装器：开启重启拦截时拒绝包含 sys.powerctl 的调用，其余属性交给原厂 setprop（SKYWARD_STOCK_SETPROP，默认 /system/bin/toolbox）处理。"
+    },
+    {
+      "path": "crates/skyward-install/src/lib.rs",
+      "status": "modified",
+      "category": "vendor_boot",
+      "description": "导出 vendor_boot 模块，Options 增加 block_reboot，并把 keep、Reflash、Stage 的说明与语义从独立 recovery 分区扩展到 recovery 分区或 vendor_boot 恢复载体。"
+    },
+    {
+      "path": "crates/skyward-install/src/run.rs",
+      "status": "modified",
+      "category": "vendor_boot",
+      "description": "安装保留逻辑抽象为 Kept::Recovery/VendorBoot：安装前在 recovery_a/b 或 vendor_boot_a/b 中提取并保存 Skyward overlay，安装结束后按目标槽位重新叠加/写回。新增 BlockedPower，在 /sbin 与 /system/bin 拦截重启/关机相关命令、注入环境变量并在 AArch64 上用 seccomp-BPF 阻止直接 reboot(2)，脚本结束后恢复。"
+    },
+    {
+      "path": "crates/skyward-install/src/vendor_boot.rs",
+      "status": "added",
+      "category": "vendor_boot",
+      "description": "新增小米 18 vendor_boot 恢复模块：解析 128 MiB、v4、4096 页、三片段镜像并校验本地 AVB footer 与 SHA-256 descriptor；从 Skyward 镜像提取/应用/替换 overlay（保留原厂 task_profiles 与 BusyBox，按旧 manifest 清理 replace 项，再以 legacy LZ4 HC 重打包并重建 AVB），提供 VendorKept 保留回写、本地镜像更新 update_slots/update_from_image 和手动 patch_slot。"
+    },
+    {
+      "path": "crates/skyward-modules/src/lib.rs",
+      "status": "modified",
+      "category": "device_adaptation",
+      "description": "system_dlkm 路径按当前内核版本选择，新增不跟随目录符号链接且不跨版本索引的 locate/find_in；加载前完整解析跨来源模块依赖图并检测缺失/循环，再统一 insmod，并新增基于 delete_module 的逆序卸载及测试。"
+    },
+    {
+      "path": "crates/skyward-pack/src/main.rs",
+      "status": "modified",
+      "category": "vendor_boot",
+      "description": "recovery 子命令新增 --keep-stock-policy（不写入 ro.secure=0、ro.adb.secure=0、ro.debuggable=1 等属性）；list/cat/repack/recovery 改用 decode_any/encode_as，并在重打包时保留原厂 gzip 或 legacy LZ4 压缩格式。"
+    },
+    {
+      "path": "crates/skyward-preview/src/main.rs",
+      "status": "modified",
+      "category": "ui",
+      "description": "预览改用 devices/venice.toml 与 Xiaomi 18 样例信息；移除 GitHub 更新预览，改为展示本地镜像更新/失败页以及 recovery 与 vendor_boot 两种恢复载体，并调整预览页面数量。"
+    },
+    {
+      "path": "crates/skyward-programs/src/naming.rs",
+      "status": "modified",
+      "category": "device_adaptation",
+      "description": "由脚本解析结果构造 Service 时补上 optional: false，并同步测试期望。"
+    },
+    {
+      "path": "crates/skyward-programs/src/secure.rs",
+      "status": "modified",
+      "category": "device_adaptation",
+      "description": "由安全元件程序构造 Service 时补上 optional: false。"
+    },
+    {
+      "path": "crates/skyward-programs/tests/phones.rs",
+      "status": "modified",
+      "category": "device_adaptation",
+      "description": "机型测试辅助函数构造 Service 时补上 optional: false。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/de.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步与英文相同的键增删：移除在线 Skyward 下载相关旧文案，新增本地 .img 更新、vendor_boot 手动修补与 block_reboot 文案；新增/改写项使用英文回退文本，尚未本地化。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/en.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "更新英文文案：移除在线 Skyward 下载/内存失败旧键，新增本地 .img 更新、vendor_boot A/B 手动修补和 block_reboot 文案；改写写入进度、recovery 载体与 vendor_boot 自动保留说明。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/es.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步与英文相同的键增删：移除在线 Skyward 下载相关旧文案，新增本地 .img 更新、vendor_boot 手动修补与 block_reboot 文案；新增/改写项使用英文回退文本，尚未本地化。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/fr.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步与英文相同的键增删：移除在线 Skyward 下载相关旧文案，新增本地 .img 更新、vendor_boot 手动修补与 block_reboot 文案；新增/改写项使用英文回退文本，尚未本地化。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/id.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步与英文相同的键增删：移除在线 Skyward 下载相关旧文案，新增本地 .img 更新、vendor_boot 手动修补与 block_reboot 文案；新增/改写项使用英文回退文本，尚未本地化。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/it.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步与英文相同的键增删：移除在线 Skyward 下载相关旧文案，新增本地 .img 更新、vendor_boot 手动修补与 block_reboot 文案；新增/改写项使用英文回退文本，尚未本地化。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/ja.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步与英文相同的键增删：移除在线 Skyward 下载相关旧文案，新增本地 .img 更新、vendor_boot 手动修补与 block_reboot 文案；新增/改写项使用英文回退文本，尚未本地化。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/pl.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步与英文相同的键增删：移除在线 Skyward 下载相关旧文案，新增本地 .img 更新、vendor_boot 手动修补与 block_reboot 文案；新增/改写项使用英文回退文本，尚未本地化。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/pt-BR.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步与英文相同的键增删：移除在线 Skyward 下载相关旧文案，新增本地 .img 更新、vendor_boot 手动修补与 block_reboot 文案；新增/改写项使用英文回退文本，尚未本地化。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/ru.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步与英文相同的键增删：移除在线 Skyward 下载相关旧文案，新增本地 .img 更新、vendor_boot 手动修补与 block_reboot 文案；新增/改写项使用英文回退文本，尚未本地化。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/tr.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步与英文相同的键增删：移除在线 Skyward 下载相关旧文案，新增本地 .img 更新、vendor_boot 手动修补与 block_reboot 文案；新增/改写项使用英文回退文本，尚未本地化。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/uk.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步与英文相同的键增删：移除在线 Skyward 下载相关旧文案，新增本地 .img 更新、vendor_boot 手动修补与 block_reboot 文案；新增/改写项使用英文回退文本，尚未本地化。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/vi.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步与英文相同的键增删：移除在线 Skyward 下载相关旧文案，新增本地 .img 更新、vendor_boot 手动修补与 block_reboot 文案；新增/改写项使用英文回退文本，尚未本地化。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/zh-Hans.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步简体中文文案：删除在线下载/内存失败旧键，新增本地 .img 更新、vendor_boot A/B 手动修补和 block_reboot 文案；改写写入进度、recovery 载体与 vendor_boot 自动保留说明。"
+    },
+    {
+      "path": "crates/skyward-ui/locales/zh-Hant.toml",
+      "status": "modified",
+      "category": "locales",
+      "description": "同步繁体中文文案：删除在线下载/内存失败旧键，新增本地 .img 更新、vendor_boot A/B 手动修补和 block_reboot 文案；改写写入进度、recovery 载体与 vendor_boot 自动保留说明。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/act.rs",
+      "status": "modified",
+      "category": "local_update",
+      "description": "新增 Switch::BlockReboot、PatchVendorBoot(slot) 手动修补与 PickSkywardImage 处理，选中文件后交给 update_skyward_image；打开选择页时清除 skyward_pick；删除 CheckSkyward、UpdateSkyward、StopSkywardUpdate 的在线更新分支。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/backup.rs",
+      "status": "modified",
+      "category": "ui",
+      "description": "仅测试调整：恢复相关返回键断言使用 without_haptic 过滤新增的 Effect::Haptic，仍校验 Effect::FindBackups，无生产逻辑变化。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/editing.rs",
+      "status": "modified",
+      "category": "touch_haptics",
+      "description": "长按选词触觉改用新的 touch_feedback(HapticScene::LongPress) 签名，反馈统一受触摸振动开关控制。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/input.rs",
+      "status": "modified",
+      "category": "touch_haptics",
+      "description": "重构触觉反馈：touch_feedback 仅接收 HapticScene，开启触摸振动时非详细触觉设备对所有动作返回 Effect::Haptic，详细触觉设备返回 Effect::HapticScene；滑块松手、确认滑块拖动和电源键滑动完成均补发反馈，取消仅振动滑块才有反馈的限制；新增全部场景受开关控制和返回按钮触觉测试。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/install.rs",
+      "status": "modified",
+      "category": "ui",
+      "description": "仅测试更新：多处断言使用 without_haptic 过滤新增触觉；新增 vendor_boot 恢复载体显示“重新刷入 Skyward”开关，以及 BlockReboot 默认开启、可切换并写入设置的测试。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/keys.rs",
+      "status": "modified",
+      "category": "touch_haptics",
+      "description": "硬件按键与焦点操作补齐触觉：侧边栏打开条目返回 Click、聚焦滑块返回 Slider、图案补点或闭合返回 Click/Key、音量键调节任意滑块每一步返回 Slider（不再仅限振动滑块）；测试改用 without_haptic 并调整个别按键释放时序。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/manager.rs",
+      "status": "modified",
+      "category": "local_update",
+      "description": "installable 增加 Skyward 镜像选择模式：仅保留目录及扩展名大小写不敏感的 .img 普通文件并跳过隐藏项，普通安装保持原过滤；set_place 按 state.skyward_pick 选择过滤；长按反馈改用新签名，测试套用 without_haptic。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/mod.rs",
+      "status": "modified",
+      "category": "local_update",
+      "description": "移除 skyward_net::github::{Build, Newest} 导入；Action 新增 PatchVendorBoot(Slot)，以 PickSkywardImage(Place) 取代在线检查/更新/停止动作；Effect 新增 PatchVendorBoot(Slot)，以 UpdateSkyward { place, path } 取代在线下载相关变体。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/nav.rs",
+      "status": "modified",
+      "category": "local_update",
+      "description": "返回或离开选择页时清除 skyward_pick；SkywardUpdate 页返回时进行中统一保留页面并按阶段提示写入/等待，无任务时清除 skyward_pick；移除到达该页自动发出 CheckSkyward 的逻辑。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/power.rs",
+      "status": "modified",
+      "category": "ui",
+      "description": "仅测试调整：电源键关机、截图、亮屏等断言使用 without_haptic 过滤新增的 Effect::Haptic，无生产逻辑变化。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/prefs.rs",
+      "status": "modified",
+      "category": "vendor_boot",
+      "description": "新增 Switch::BlockReboot 与 App::vendor_boot_patched 回调（记录 VendorBootPatch::Written/Failed、刷新界面并提示或报错）；测试补充普通触觉受开关控制、亮度滑块松手触觉及手动 vendor_boot A/B 修补状态流转覆盖。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/reboot.rs",
+      "status": "modified",
+      "category": "ui",
+      "description": "仅测试调整：滑动确认与按键确认等断言使用 without_haptic 过滤新增的 Effect::Haptic，无生产逻辑变化。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/skyward.rs",
+      "status": "modified",
+      "category": "local_update",
+      "description": "将 Skyward 更新页从在线 GitHub 检查/下载改为本地 .img 镜像更新：删除在线检查、下载、停止等状态，新增 pick_skyward_image 与 update_skyward_image（校验 .img、阻止安装或重复更新期间操作、退出选择页并发出 Effect::UpdateSkyward）；测试改写为验证仅列出 .img、写入期间页面驻留及成功后重启。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/split.rs",
+      "status": "modified",
+      "category": "touch_haptics",
+      "description": "侧边栏条目点击改用新的 touch_feedback(HapticScene::Click) 签名，使标准触觉设备也发送 Effect::Haptic；相关电源键测试使用 without_haptic 过滤触觉。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/state.rs",
+      "status": "modified",
+      "category": "vendor_boot",
+      "description": "新增 VendorBootPatch（Running/Written/Failed）枚举；State 增加 block_reboot（默认 true）、vendor_boot_recovery（默认 false）、vendor_boot_patch、skyward_pick，移除 skyward_check 与 skyward_newest；offers(SkywardUpdate) 改为有 recovery 分区或 vendor_boot_recovery 即可提供，不再要求 WLAN。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/systems.rs",
+      "status": "modified",
+      "category": "ui",
+      "description": "仅测试调整：系统安装滑动确认断言使用 without_haptic 过滤新增的 Effect::Haptic，无生产逻辑变化。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/terminal.rs",
+      "status": "modified",
+      "category": "ui",
+      "description": "仅测试调整：终端与编辑器触摸抬起断言使用 without_haptic 过滤新增的 Effect::Haptic，操作结果不变。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/testing.rs",
+      "status": "modified",
+      "category": "ui",
+      "description": "新增测试辅助 without_haptic（剔除普通 Effect::Haptic，保留 HapticScene），并让 tap_at、tap_button、press、swipe_at、tap_place 等公共助手自动过滤普通触觉；专用触觉测试仍可直接断言。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/typing.rs",
+      "status": "modified",
+      "category": "touch_haptics",
+      "description": "strike 增加 feedback 参数：普通按键或等待中的按键抬起仍经 activate 携带触觉，自动重复改走 act 不再重复震动；修饰键触觉改用新 touch_feedback(Key) 签名，测试适配 without_haptic。"
+    },
+    {
+      "path": "crates/skyward-ui/src/app/wipe.rs",
+      "status": "modified",
+      "category": "ui",
+      "description": "仅测试调整：返回键相关断言使用 without_haptic 过滤新增的 Effect::Haptic，行为逻辑未变。"
+    },
+    {
+      "path": "crates/skyward-ui/src/fmt.rs",
+      "status": "modified",
+      "category": "local_update",
+      "description": "移除仅用于在线下载流程的 skyward_download_failure() 格式化函数及 DownloadFailure 映射，无新增替代函数。"
+    },
+    {
+      "path": "crates/skyward-ui/src/pages.rs",
+      "status": "modified",
+      "category": "vendor_boot",
+      "description": "Settings 页在 vendor_boot_recovery 时新增 vendor_boot 分区及槽位 A/B 手动修补行（含 Running/Written/Failed 副标题）与说明；Install 页新增 BlockReboot 开关及说明，并在有恢复载体时显示重新刷入开关；SkywardUpdate 页重写为本地 .img 更新，选择页在 skyward_pick 下使用专用标题与无 .img 空态；关于页不再显示 GitHub 新版本。"
+    },
+    {
+      "path": "crates/skyward-ui/src/settings.rs",
+      "status": "modified",
+      "category": "ui",
+      "description": "Install 设置新增 block_reboot 并在 Settings 与 State 间双向映射（默认 true）；新增 Kept::adb_for_device(device)，对 venice 在未持有可读配置时默认关闭 ADB，其余沿用 adb()；测试新增默认值、保存往返与 venice ADB 默认行为。"
+    },
+    {
+      "path": "crates/skyward-ui/src/surface.rs",
+      "status": "modified",
+      "category": "device_adaptation",
+      "description": "KMS 面层新增 open_for_size(path, size)，按配置原生分辨率优先匹配已连接面板的首选模式（否则回退首个已连接内置面板），open() 委托给它；分配 CRTC 时避开已被其他 connector 占用的 CRTC，允许未绑定 CRTC 的主平面候选，原子提交 rest 失败时回退 turn_off()。"
+    },
+    {
+      "path": "crates/skyward/Cargo.toml",
+      "status": "modified",
+      "category": "device_adaptation",
+      "description": "开发依赖新增 skyward-binder 与 libc，以支持内置 SystemSuspend/wake-lock 服务和相关测试。"
+    },
+    {
+      "path": "crates/skyward/src/input.rs",
+      "status": "modified",
+      "category": "device_adaptation",
+      "description": "触控配置改为完整 TouchConfig：按 input_name 精确选择 DIRECT+MT 主面板并忽略其他数字化仪；inotify 增加 DELETE 监听，以当前在用节点管理面板/按键并处理移除重扫；亮屏后延迟重新写入触控设置，补上 ARM 重试写入和 kmsg 日志。"
+    },
+    {
+      "path": "crates/skyward/src/input_refresh.rs",
+      "status": "added",
+      "category": "device_adaptation",
+      "description": "新增输入重扫节流模块 Refresh::due：收到 inotify 通知或已绑定设备丢失时立即重扫，缺少面板或按键时最多每秒重试一次，合并扫描且不延迟移除事件处理，并带单元测试。"
+    },
+    {
+      "path": "crates/skyward/src/keys.rs",
+      "status": "modified",
+      "category": "device_adaptation",
+      "description": "keys::start 改为接收完整 DeviceConfig；在依赖 ISystemSuspend 的 Weaver 之前按 serve_wake_locks 启动内置 suspend 服务，依赖原厂 wake-lock 但未注册时报错，失败时记录警告并跳过 Weaver，避免阻塞 KeyMint、Gatekeeper 与 boot control。"
+    },
+    {
+      "path": "crates/skyward/src/main.rs",
+      "status": "modified",
+      "category": "device_adaptation",
+      "description": "接入 startup/suspend 模块，secure::libraries 传入 stage_vndk，keys::start 传入完整配置；serve_wake_locks 时注册 ISystemSuspend/default，hand_over 允许 optional 服务/节点失败后跳过；recovery 更早加载设备配置并按 codename 使用 kept.adb_for_device 决定 ADB 默认值。"
+    },
+    {
+      "path": "crates/skyward/src/secure.rs",
+      "status": "modified",
+      "category": "device_adaptation",
+      "description": "libraries(stage_vndk) 将标志传给 bundle；挂载 VNDK/APEX 前校验 apex_payload.img 为 Stored，按 stage_vndk 选择密封 memfd 或原 ZIP offset/length，经 AUTOCLEAR loop 只读挂载并记录 kmsg。"
+    },
+    {
+      "path": "crates/skyward/src/services.rs",
+      "status": "modified",
+      "category": "device_adaptation",
+      "description": "服务启动接入 startup::attempt：optional 服务可跳过缺失可执行文件、已注册服务或失败；optional oneshot 使用 10 秒超时，optional ready 等待缩短为 5 秒；wait_for 改为带可选 deadline 的 startup::wait_for_exit，替换实例时有超时限制。"
+    },
+    {
+      "path": "crates/skyward/src/startup.rs",
+      "status": "added",
+      "category": "device_adaptation",
+      "description": "新增启动辅助模块：warn/attempt 将 optional 阶段失败降级为 kmsg 警告、必需失败继续上抛；oneshot 以独立进程组运行并在超时后 SIGKILL 整个组；wait_for_exit 使用 pidfd+poll 支持有界或无界等待，并带单测。"
+    },
+    {
+      "path": "crates/skyward/src/suspend.rs",
+      "status": "added",
+      "category": "device_adaptation",
+      "description": "新增 recovery 内置 Binder 服务 android.system.suspend.ISystemSuspend/default（版本 1）：实现 acquireWakeLock 并校验类型，返回独立 IWakeLock，在 release 或客户端 Binder 引用释放时释放对应的 EPOLLWAKEUP/UnixStream 唤醒保持，并附单测。"
+    },
+    {
+      "path": "crates/skyward/src/ui.rs",
+      "status": "modified",
+      "category": "vendor_boot",
+      "description": "适配小米 18 与 vendor_boot：检测 vendor_boot_recovery 并把恢复载体选项与 block_reboot 纳入 install_options；重启前释放 WLAN worker；无 normal_max 时回退最大背光；按 input_name 选择 KMS 输出、用 inputs.rearm 取代 touch_resume、按代号初始化 ADB 并向 WLAN/secure 传递 stage_vndk。Skyward 更新改为本地文件 in_place 更新 worker，新增 Effect::PatchVendorBoot 后台任务及互斥/忙状态，移除 GitHub 检查下载。"
+    },
+    {
+      "path": "crates/skyward/src/updates.rs",
+      "status": "modified",
+      "category": "local_update",
+      "description": "移除 GitHub API 查询与下载 Skyward Release 的逻辑和 github 依赖；Task::UpdateSkyward 改为 { path, codename, vendor_boot } 直接读取本地镜像并保留低电量检查。vendor_boot 模式下调用 vendor_boot::update_slots/update_from_image 校验代号并替换/叠加下一启动槽及所有含 Skyward 的槽，否则沿用 recovery 分区升级流程。"
+    },
+    {
+      "path": "crates/skyward/src/wlan.rs",
+      "status": "modified",
+      "category": "device_adaptation",
+      "description": "配置了 wlan.release 时，Station::off 关闭 WLAN 前按 sysfs 释放驱动、等待并最多重试卸载驱动模块，确保重启后原厂系统能从冷状态加载 WLAN。"
+    },
+    {
+      "path": "devices/annibale.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 REDMI K90（annibale） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/athens.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 REDMI K100 Pro（athens） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/aurora.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 14 Ultra（aurora） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/byron.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 17 Max（byron） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/dada.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 15（dada） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/fuxi.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 13（fuxi） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/haotian.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 15 Pro（haotian） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/houji.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 14（houji） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/ishtar.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 13 Ultra（ishtar） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/miro.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 REDMI K80 Pro（miro） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/myron.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 REDMI K90 Pro Max（myron） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/nezha.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 17 Ultra（nezha） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/nuwa.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 13 Pro（nuwa） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/pandora.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 17 Pro（pandora） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/popsicle.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 17 Pro Max（popsicle） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/pudding.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 17（pudding） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/shennong.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 14 Pro（shennong） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/socrates.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 REDMI K60 Pro（socrates） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/songyuan.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 REDMI K100 Pro Max（songyuan） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/venice.toml",
+      "status": "added",
+      "category": "device_configs",
+      "description": "新增本分支唯一保留的设备配置：小米 18（venice），包含 A/B、SM8950、1120×2436@480 显示、模块来源与加载列表、ST54 GPIO 权限、modem 固件、persist 挂载、AVB 设置、内核 post-boot 与触控诊断服务、QCA WLAN、振动共振节点与强度及更新查询地址；说明该机型没有独立 recovery、当前为离线 bring-up。"
+    },
+    {
+      "path": "devices/warsaw.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 REDMI K90 Ultra（warsaw） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/xuanyuan.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 Xiaomi 15 Ultra（xuanyuan） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "devices/zorn.toml",
+      "status": "deleted",
+      "category": "device_configs",
+      "description": "删除上游 REDMI K80（zorn） 的设备配置；本分支只保留小米 18（venice），不再支持该机型。"
+    },
+    {
+      "path": "docs/lineflash.md",
+      "status": "added",
+      "category": "docs",
+      "description": "新增 lineflash 中文使用说明：目录内容、基于 OS4.0.8.0.XEQCNXM 的 overlay 基线、fastboot fetch 与 Windows/PowerShell 前提、交互/CLI 参数、逐槽位 apply/replace 流程，以及重新生成 overlay 的方式；注明 flash_skyward.bat 与 bin/ 由仓库直接维护，只有 overlay/ 由 Python 生成。"
+    },
+    {
+      "path": "docs/releasing.md",
+      "status": "added",
+      "category": "docs",
+      "description": "新增手动发布检查清单：线刷说明标注 overlay 基线而不限制手机底包版本，列出版本/镜像/测试/lineflash 文件与日志备份检查、changes.md 与 changes.json 核对、文档清理及已知限制。"
+    },
+    {
+      "path": "docs/xiaomi-devices.md",
+      "status": "added",
+      "category": "docs",
+      "description": "新增小米 18 设备与构建/验证说明：venice、Android 17、128 MiB vendor_boot v4 且无独立 recovery、overlay 自动/手动更新机制、本地构建命令以及离线检查和实机验证建议。"
+    },
+    {
+      "path": "lineflash/bin/AdbWinApi.dll",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Android SDK 的 Windows ADB API 动态库，供随附 adb.exe/fastboot.exe 使用；属于直接维护的第三方工具，不由脚本生成。"
+    },
+    {
+      "path": "lineflash/bin/AdbWinUsbApi.dll",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Android SDK 的 Windows WinUSB ADB API 动态库，与 AdbWinApi.dll 配套。"
+    },
+    {
+      "path": "lineflash/bin/NOTICE.txt",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Android SDK platform-tools 的 NOTICE 与第三方开源许可证汇编，包含 Apache/GPL/BSD/MIT 等许可文本。"
+    },
+    {
+      "path": "lineflash/bin/PAYLOAD",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "0 字节空占位文件，未被 flash_skyward.bat 或其他仓库脚本引用。"
+    },
+    {
+      "path": "lineflash/bin/adb.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Windows 版 Android SDK platform-tools 的 adb 客户端（依赖 AdbWinApi.dll），随工具集附带。"
+    },
+    {
+      "path": "lineflash/bin/android/7zzs",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "位于 bin/android 子目录的 ARM64 ELF 版 7-Zip 命令行工具；线刷脚本未调用，属于随附工具。"
+    },
+    {
+      "path": "lineflash/bin/android/zstd",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "位于 bin/android 子目录的 ARM64 ELF 版 zstd 命令行工具，属于随附工具而非脚本生成物。"
+    },
+    {
+      "path": "lineflash/bin/awk.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "BusyBox-w32 多调用二进制副本，以 awk.exe 名称提供 awk；不依赖 Cygwin DLL，线刷脚本未直接调用。"
+    },
+    {
+      "path": "lineflash/bin/busybox.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Windows/Cygwin 版 BusyBox 多调用程序，依赖 cygwin1.dll，与 resources/busybox/busybox 中的 Android 静态 BusyBox 不同。"
+    },
+    {
+      "path": "lineflash/bin/cecho.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "小型 32 位 Windows 控制台 echo 工具，随工具集附带，仓库脚本未引用。"
+    },
+    {
+      "path": "lineflash/bin/curl.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Windows x86_64 版 curl 命令行工具，随工具集附带。"
+    },
+    {
+      "path": "lineflash/bin/cut.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "BusyBox-w32 多调用二进制的另一副本，以 cut.exe 名称提供 cut。"
+    },
+    {
+      "path": "lineflash/bin/cygwin1.dll",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Cygwin 运行时动态库，为随附的 Cygwin 编译工具（如 busybox.exe）提供 POSIX 兼容层。"
+    },
+    {
+      "path": "lineflash/bin/dmtracedump.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Android SDK 随附的 dmtrace 文件导出/分析工具。"
+    },
+    {
+      "path": "lineflash/bin/etc1tool.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Android SDK 随附的 ETC1 纹理编码/转换工具。"
+    },
+    {
+      "path": "lineflash/bin/fastboot.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Windows 版 Android SDK platform-tools 的 fastboot（依赖 AdbWinApi.dll），也是 flash_skyward.bat 默认调用的 fastboot.exe。"
+    },
+    {
+      "path": "lineflash/bin/hprof-conv.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Android SDK 随附的 HPROF 转换工具。"
+    },
+    {
+      "path": "lineflash/bin/img2simg.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Android SDK 随附的 img2simg 工具，将原始镜像转换为 Android sparse 镜像，并引用 cygwin1.dll。"
+    },
+    {
+      "path": "lineflash/bin/libwinpthread-1.dll",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "MinGW-w64 winpthreads 的 Windows 线程运行时 DLL，作为随附 MinGW 编译工具的依赖库。"
+    },
+    {
+      "path": "lineflash/bin/make_f2fs.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Android SDK 随附的 Windows 版 F2FS make_f2fs，用于格式化 F2FS 分区；线刷脚本不调用。"
+    },
+    {
+      "path": "lineflash/bin/make_f2fs_casefold.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Android SDK 随附的 Windows 版 make_f2fs 变体，支持 casefolding 选项。"
+    },
+    {
+      "path": "lineflash/bin/mke2fs.conf",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "随附 mke2fs.exe 使用的默认配置文件，定义 ext2/3/4 文件系统特性与预设。"
+    },
+    {
+      "path": "lineflash/bin/mke2fs.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Android SDK 随附的 Windows 版 e2fsprogs mke2fs，用于创建 ext2/ext3/ext4 文件系统并读取同目录 mke2fs.conf。"
+    },
+    {
+      "path": "lineflash/bin/source.properties",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Android SDK 包元数据文件，标识随附 SDK 工具版本。"
+    },
+    {
+      "path": "lineflash/bin/sqlite3.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Android SDK 随附的 Windows 版 SQLite 命令行程序。"
+    },
+    {
+      "path": "lineflash/bin/zstd.exe",
+      "status": "added",
+      "category": "lineflash_tools",
+      "description": "Windows 版 zstd 命令行压缩/解压工具，随工具集附带。"
+    },
+    {
+      "path": "lineflash/flash_skyward.bat",
+      "status": "added",
+      "category": "lineflash",
+      "description": "新增 Windows fastboot 线刷脚本（内嵌 PowerShell/C#，不依赖 Python）：支持交互菜单或 --slot active|a|b|both 选择槽位，通过 fastboot fetch 读取现有 vendor_boot，校验 codename/128 MiB v4 布局/本地 AVB/init 服务，解包 legacy LZ4 recovery fragment，按 apply/replace 语义应用 overlay、重写 overlay.manifest、重建容器并重算 AVB footer 后写回。支持 --dry-run、--keep/--no-keep、--log/--no-log、--serial、--fastboot、--overlay，默认备份到 lineflash/bak/ 并提供日志；由仓库直接维护，不由 Python 生成。"
+    },
+    {
+      "path": "lineflash/overlay/skyward/KirkMono-OFL.txt",
+      "status": "added",
+      "category": "lineflash_overlay",
+      "description": "生成物：由 scripts/build_lineflash_overlay.py 从 resources/fonts/KirkMono-OFL.txt 原样复制的 KirkMono 字体许可证文本。"
+    },
+    {
+      "path": "lineflash/overlay/skyward/KirkMono-Regular.ttf",
+      "status": "added",
+      "category": "lineflash_overlay",
+      "description": "生成物：脚本从 resources/fonts/KirkMono-Regular.ttf 原样复制的等宽字体，供 Skyward 恢复环境使用。"
+    },
+    {
+      "path": "lineflash/overlay/skyward/MiSansVF.ttf",
+      "status": "added",
+      "category": "lineflash_overlay",
+      "description": "生成物：脚本从 resources/fonts/MiSansVF.ttf 原样复制的 MiSans 可变字体，供 Skyward 界面使用。"
+    },
+    {
+      "path": "lineflash/overlay/skyward/device.toml",
+      "status": "added",
+      "category": "lineflash_overlay",
+      "description": "生成物：脚本以 devices/venice.toml 为基础生成，并在末尾追加 [image_base]，记录 OS4.0.8.0.XEQCNXM 构建版本、vendor_boot 分区及原厂镜像 SHA-256 身份。"
+    },
+    {
+      "path": "lineflash/overlay/skyward/overlay.manifest",
+      "status": "added",
+      "category": "lineflash_overlay",
+      "description": "生成物：脚本生成 skyward-overlay-v1 清单，记录对 prop.default、system/bin/recovery、system/bin/unzip 等路径的 replace，以及 Skyward 程序/配置/字体/task_profiles/MTP 规则/命令链接/BusyBox 与 17 个 applet 的 add 项。"
+    },
+    {
+      "path": "lineflash/overlay/skyward/system-init",
+      "status": "added",
+      "category": "lineflash_overlay",
+      "description": "生成物：脚本从本地构建的静态 ARM64 ELF tools/system-init 复制到 overlay；tools/ 不提交，此处为随仓库提供的线刷 overlay 副本。"
+    },
+    {
+      "path": "lineflash/overlay/system/bin/busybox",
+      "status": "added",
+      "category": "lineflash_overlay",
+      "description": "生成物：脚本从 resources/busybox/busybox 原样复制的最小静态 ARM64 BusyBox，用于补充原厂与 Skyward 都缺少的 17 个 applet。"
+    },
+    {
+      "path": "lineflash/overlay/system/bin/recovery",
+      "status": "added",
+      "category": "lineflash_overlay",
+      "description": "生成物：脚本从本地编译的 tools/skyward 复制到 overlay 的 ARM64 Skyward recovery 主程序；应用 overlay 时替换目标 vendor_boot recovery fragment 中的 system/bin/recovery。"
+    },
+    {
+      "path": "lineflash/overlay/system/etc/init/skyward-mtp.rc",
+      "status": "added",
+      "category": "lineflash_overlay",
+      "description": "生成物：脚本从 crates/skyward-pack/src/mtp.rc 原样复制的 init 规则，配置 FunctionFS 的 MTP 功能节点与 mtp/mtp,adb USB 组合。"
+    },
+    {
+      "path": "lineflash/overlay/system/etc/task_profiles.json",
+      "status": "added",
+      "category": "lineflash_overlay",
+      "description": "生成物：脚本从 crates/skyward-pack/src/task_profiles.json 原样复制的 Android 任务配置文件，供 recovery ramdisk 的 init/task 调度使用。"
+    },
+    {
+      "path": "resources/busybox/LICENSE",
+      "status": "added",
+      "category": "busybox",
+      "description": "BusyBox 的 GPLv2 完整许可证文本。"
+    },
+    {
+      "path": "resources/busybox/README.md",
+      "status": "added",
+      "category": "busybox",
+      "description": "说明最小静态 ARM64 BusyBox 的用途（仅补足缺失的 17 个 applet 且只在缺失时创建链接）、来源与 GPLv2、构建配置以及基于 NDK r29 的构建步骤和 bionic 兼容修正。"
+    },
+    {
+      "path": "resources/busybox/busybox",
+      "status": "added",
+      "category": "busybox",
+      "description": "精简静态、已 stripped 的 ARM64 ELF BusyBox 1.36.1 二进制，仅启用 awk、bzip2/xz 系列、wget、poweroff、halt、fdisk、less、hexdump、ping、tftp、start-stop-daemon 等 17 个 applet，供打包与 overlay 使用。"
+    },
+    {
+      "path": "resources/busybox/busybox.config",
+      "status": "added",
+      "category": "busybox",
+      "description": "BusyBox 1.36.1 的构建配置：在 allnoconfig 基础上启用静态链接及上述 17 个 applet 相关选项，关闭不需要的功能。"
+    },
+    {
+      "path": "scripts/README.md",
+      "status": "added",
+      "category": "build_scripts",
+      "description": "中文脚本说明：概述本地构建/校验 vendor_boot 的入口和脚本职责、生成 lineflash/overlay 的方法、inspect_vb.py 检查字段，以及解压 Android NDK 和修复符号链接的用法。"
+    },
+    {
+      "path": "scripts/build_lineflash_overlay.py",
+      "status": "added",
+      "category": "build_scripts",
+      "description": "线刷 overlay 生成脚本：校验 stock/vendor_boot.img 与设备配置，复用 BUSYBOX_APPLETS，从 tools/skyward、tools/system-init、resources/fonts、crates/skyward-pack/src、resources/busybox、devices/venice.toml 等源生成 lineflash/overlay/ 全部文件与 overlay.manifest；只生成 overlay/，不修改 flash_skyward.bat 或 bin/。"
+    },
+    {
+      "path": "scripts/build_local_vendor_boot.py",
+      "status": "added",
+      "category": "build_scripts",
+      "description": "本地完整镜像构建入口：只接受 venice，读取默认 stock/vendor_boot.img 计算 SHA-256 并校验设备/大小/魔数，拒绝覆盖已有输出，再调用 build_vendor_boot.py 与 verify_vendor_boot.py 生成并校验镜像，不依赖网络或外部清单。"
+    },
+    {
+      "path": "scripts/build_vendor_boot.py",
+      "status": "added",
+      "category": "build_scripts",
+      "description": "核心 vendor_boot 构建脚本：解析小米 18 的 v4 容器与 legacy-LZ4 recovery cpio，替换 system/bin/recovery、过滤部分 stock 属性，写入带 [image_base] 的 device.toml、system-init、字体、按需 task_profiles、MTP rc、命令链接、仅缺失时加入的 BusyBox/applet 与 overlay.manifest，保留 platform/16K/DTB/bootconfig/AVB 元数据并重算本地 SHA-256 AVB footer，以独占方式创建输出。"
+    },
+    {
+      "path": "scripts/extract_ndk.py",
+      "status": "added",
+      "category": "build_scripts",
+      "description": "WSL/Linux 下解压 Android NDK zip 的辅助脚本：按 zip 中的权限还原可执行位，并提示随后运行 fix_ndk_symlinks.py。"
+    },
+    {
+      "path": "scripts/fix_ndk_symlinks.py",
+      "status": "added",
+      "category": "build_scripts",
+      "description": "辅助脚本：依据 zip 的 external attributes 将 Python zipfile 解压成普通文件的 NDK 符号链接重新创建为真实符号链接，避免执行时出现 Exec format error。"
+    },
+    {
+      "path": "scripts/inspect_vb.py",
+      "status": "added",
+      "category": "build_scripts",
+      "description": "检查 vendor_boot 镜像的脚本：打印大小/魔数、header/DTB/table/bootconfig 布局与 fragment 表、AVB footer/vbmeta、算法/标记/rollback index/本地哈希校验、recovery fragment 的 cpio 关键 prop.default 属性，以及是否包含 Skyward device.toml。"
+    },
+    {
+      "path": "scripts/vendor_boot_common.py",
+      "status": "added",
+      "category": "build_scripts",
+      "description": "本地构建与校验共用辅助模块：定义 venice 默认值、128 MiB 大小、校验/编码工具，提供把 [image_base] 附加到设备 TOML 的 image_config()，以及校验原厂 prop.default 设备、Android 17 与构建版本一致性的 verify_identity()。"
+    },
+    {
+      "path": "scripts/verify_vendor_boot.py",
+      "status": "added",
+      "category": "build_scripts",
+      "description": "离线镜像校验脚本：检查 128 MiB v4 布局、header/DTB/bootconfig/非 recovery fragment/AVB 属性与 stock 一致，核对注入的二进制、配置、字体、辅助程序、链接、BusyBox 仅缺失时添加规则、overlay.manifest 与实际差异一致、prop.default/OTA 证书保留，并验证本地 AVB SHA-256 digest。"
+    }
+  ]
+}

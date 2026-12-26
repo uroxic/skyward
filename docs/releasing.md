@@ -15,7 +15,7 @@
 - [ ] 运行 `cargo test --locked --workspace`、`cargo clippy --locked --workspace --all-targets -- -D warnings` 以及必要的真机测试。
 - [ ] 核对 `lineflash/flash_skyward.bat` 与 `lineflash/bin/` 已包含在提交中；它们不是 Python 生成物。检查 `lineflash/` 不含完整原厂 `vendor_boot.img`、`lineflash/bak/` 或 `lineflash/flash_skyward.log`。
 - [ ] 核对 `.gitignore` 已排除本地 `out/`、`tools/`、`target/`、`stock/`、根目录残留镜像和线刷日志/备份。
-- [ ] 清理文档中的本机路径、测试输出摘要和临时结果；发行说明只保留构建基线、实际改动、已知限制和校验方法。
+- [ ] 核对 [`changes.md`](../changes.md) 与 [`changes.json`](../changes.json) 已反映相对上游基准的差异；清理文档中的本机路径、测试输出摘要和临时结果，发行说明只保留构建基线、实际改动、已知限制和校验方法。
 - [ ] 由维护者确认后，再手动创建 GitHub Release、填写发行说明并上传所需附件。
 
 ## 已知限制

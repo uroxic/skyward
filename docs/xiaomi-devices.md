@@ -1,6 +1,6 @@
 # 小米 18 的构建与验证
 
-基于 Kirk Lin 的 Skyward 官方代码，沿用 [`yujianwudi/skyward`](https://github.com/yujianwudi/skyward) 分支的构建与设备适配工作基础，并参考 miyangyang / Skyward-madrid 的经验。本分支**只支持小米 18（`venice`）**，在设备配置和打包工具之外，还包含小米 18 `vendor_boot` overlay 自动/手动更新、显式 overlay manifest、安装脚本重启/关机拦截、本地镜像更新、最小 BusyBox，以及 `lineflash/` fastboot 线刷脚本；完整改动见[更新记录](../update.md)。
+基于 Kirk Lin 的 Skyward 官方代码，沿用 [`yujianwudi/skyward`](https://github.com/yujianwudi/skyward) 分支的构建与设备适配工作基础，并参考 miyangyang / Skyward-madrid 的经验。本分支**只支持小米 18（`venice`）**，在设备配置和打包工具之外，还包含小米 18 `vendor_boot` overlay 自动/手动更新、显式 overlay manifest、安装脚本重启/关机拦截、本地镜像更新、最小 BusyBox，以及 `lineflash/` fastboot 线刷脚本；完整差异见 [`changes.md`](../changes.md) 与 [`changes.json`](../changes.json)。
 
 ## 设备与版本
 

@@ -1,6 +1,6 @@
 # Skyward Recovery
 
-[简体中文](README.md) · **English**　|　[Changelog](update.md) · [Supported devices](#supported-devices) · [Build locally](#build-locally) · [lineflash guide](docs/lineflash.md)
+[简体中文](README.md) · **English**　|　[Changes vs upstream](changes.md) · [Supported devices](#supported-devices) · [Build locally](#build-locally) · [lineflash guide](docs/lineflash.md)
 
 A community recovery for the Xiaomi 18 running Chinese firmware. Even when Android will not boot, you can install a compatible ROM from USB or a computer, inspect partitions and export logs. Access to encrypted internal storage depends on the device and OS version.
 

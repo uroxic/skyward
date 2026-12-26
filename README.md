@@ -1,6 +1,6 @@
 # Skyward Recovery
 
-**简体中文** · [English](README.en.md)　｜　[更新记录](update.md) · [支持的机型](#支持的机型) · [本地构建](#本地构建) · [线刷工具](docs/lineflash.md)
+**简体中文** · [English](README.en.md)　｜　[与上游差异](changes.md) · [支持的机型](#支持的机型) · [本地构建](#本地构建) · [线刷工具](docs/lineflash.md)
 
 面向小米 18 国行设备的第三方 Recovery。即使 Android 无法启动，也可以从 U 盘或电脑安装兼容的 ROM、检查分区、导出日志。需要读取内部存储时，能否解密取决于设备与系统版本。
 
