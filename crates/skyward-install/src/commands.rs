@@ -15,6 +15,7 @@ use std::io::{self, Read, Write};
 
 mod avbctl;
 mod resetprop;
+mod setprop;
 mod sevenzip;
 mod unzip;
 mod zstandard;
@@ -39,10 +40,19 @@ fn command(name: &OsStr) -> Option<Command> {
         "7za" => Some(sevenzip::run),
         "avbctl" => Some(avbctl::run),
         "resetprop" => Some(resetprop::run),
+        "setprop" => Some(setprop::run),
         "unzip" => Some(unzip::run),
         "zstd" => Some(zstandard::run),
+        "reboot" | "poweroff" | "halt" | "shutdown" => Some(refuse_power),
         _ => None,
     }
+}
+
+/// Refuse a power command an install script tries through the blocking links
+/// the installer puts in `/sbin` (and, for setprop, `/system/bin`).
+fn refuse_power(_args: &[OsString], io: &mut Io) -> i32 {
+    let _ = writeln!(io.errors, "Skyward blocked a restart/power-off command during the install");
+    1
 }
 
 /// Run the command this program was started as, `name`, with `args`, and
@@ -93,5 +103,8 @@ mod tests {
         }
         assert!(command(OsStr::new("recovery")).is_none());
         assert!(command(OsStr::new("zipinfo")).is_none(), "the stock recovery's own answers to that name");
+        for name in ["reboot", "poweroff", "halt", "shutdown", "setprop"] {
+            assert!(command(OsStr::new(name)).is_some(), "{name}");
+        }
     }
 }

@@ -48,14 +48,38 @@ pub struct Ramdisk {
     pub entries: Vec<Entry>,
 }
 
+/// The compression of a stock recovery ramdisk, kept when it is repacked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Compression {
+    Lz4Legacy,
+    Gzip,
+}
+
 impl Ramdisk {
     /// Unpack an LZ4 (legacy framing) compressed newc archive, as Android
     /// boot images carry.
     pub fn decode(compressed: &[u8]) -> Result<Self> {
         let mut cpio = Vec::new();
         lz4_flex::frame::FrameDecoder::new(compressed).read_to_end(&mut cpio).context("lz4 decode")?;
+        Self::archive_entries(&cpio)
+    }
+
+    /// Unpack a stock ramdisk and remember how to pack it again.
+    pub fn decode_any(packed: &[u8]) -> Result<(Self, Compression)> {
+        if packed.starts_with(&LZ4_LEGACY_MAGIC.to_le_bytes()) {
+            return Ok((Self::decode(packed)?, Compression::Lz4Legacy));
+        }
+        if !packed.starts_with(&[0x1f, 0x8b]) {
+            bail!("unknown ramdisk compression, starting {:02x?}", &packed[..packed.len().min(4)]);
+        }
+        let mut cpio = Vec::new();
+        flate2::bufread::MultiGzDecoder::new(packed).read_to_end(&mut cpio).context("gzip decode")?;
+        Ok((Self::archive_entries(&cpio)?, Compression::Gzip))
+    }
+
+    fn archive_entries(cpio: &[u8]) -> Result<Self> {
         let mut entries = Vec::new();
-        let mut rest = Cursor::new(cpio.as_slice());
+        let mut rest = Cursor::new(cpio);
         loop {
             let mut r = NewcReader::new(rest).context("cpio entry")?;
             if r.entry().is_trailer() {
@@ -85,6 +109,18 @@ impl Ramdisk {
     /// unpacker reads no other LZ4 framing) at its highest compression.
     pub fn encode(&self) -> Result<Vec<u8>> {
         lz4_tool(&self.archive()?)
+    }
+
+    /// Repack a recovery ramdisk using its original compression.
+    pub fn encode_as(&self, compression: Compression) -> Result<Vec<u8>> {
+        match compression {
+            Compression::Lz4Legacy => self.encode(),
+            Compression::Gzip => {
+                let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+                gz.write_all(&self.archive()?).context("gzip encode")?;
+                gz.finish().context("gzip encode")
+            }
+        }
     }
 
     /// Pack as a newc archive, uncompressed.
@@ -275,6 +311,39 @@ pub fn lz4_legacy(input: &[u8]) -> Vec<u8> {
     out
 }
 
+/// `input` compressed in the same legacy LZ4 framing, but at the packer's
+/// high compression level (12) through liblz4's HC block compressor. Recovery
+/// uses this where it re-packs a stock recovery ramdisk so the patched image
+/// stays close to the size `build-madrid.py` produces.
+pub fn lz4_legacy_hc(input: &[u8]) -> Vec<u8> {
+    use lz4_sys::{c_char, c_int, LZ4_compress_HC};
+
+    const LEVEL: c_int = 12;
+    let mut out = Vec::with_capacity(input.len() + input.len() / 255 + 64);
+    out.extend_from_slice(&LZ4_LEGACY_MAGIC.to_le_bytes());
+    for chunk in input.chunks(LZ4_LEGACY_BLOCK) {
+        // LZ4_COMPRESSBOUND(srcSize): the worst case of one block.
+        let bound = chunk.len() + chunk.len() / 255 + 16;
+        let mut block = vec![0u8; bound];
+        let n = unsafe {
+            LZ4_compress_HC(
+                chunk.as_ptr() as *const c_char,
+                block.as_mut_ptr() as *mut c_char,
+                c_int::try_from(chunk.len()).expect("8 MiB fits an int"),
+                c_int::try_from(bound).expect("8 MiB bound fits an int"),
+                LEVEL,
+            )
+        };
+        let n = usize::try_from(n).expect("LZ4_compress_HC does not return a negative size");
+        assert!(n > 0, "LZ4 high-compression could not compress a block");
+        block.truncate(n);
+        let len = u32::try_from(block.len()).expect("8 MiB compresses to less than 4 GiB");
+        out.extend_from_slice(&len.to_le_bytes());
+        out.extend_from_slice(&block);
+    }
+    out
+}
+
 fn lz4_tool(input: &[u8]) -> Result<Vec<u8>> {
     let mut child = Command::new("lz4")
         .args(["-l", "-12", "--favor-decSpeed", "-c"])
@@ -321,6 +390,20 @@ mod tests {
         assert!(rd.add("system/bin/recovery", 0o644, Vec::new()).is_err());
     }
 
+    #[test]
+    fn repacking_keeps_the_stock_ramdisk_compression() {
+        let mut rd = Ramdisk { entries: Vec::new() };
+        rd.add("system/bin/recovery", 0o750, b"binary".to_vec()).unwrap();
+        for compression in [Compression::Lz4Legacy, Compression::Gzip] {
+            let packed = rd.encode_as(compression).unwrap();
+            let (back, detected) = Ramdisk::decode_any(&packed).unwrap();
+            assert_eq!(detected, compression);
+            assert_eq!(back.archive().unwrap(), rd.archive().unwrap());
+        }
+        assert!(Ramdisk::decode_any(b"unknown").is_err());
+        assert!(Ramdisk::decode_any(&[0x1f, 0x8b]).is_err());
+    }
+
     /// What the reference `lz4` tool unpacks `packed` to.
     fn unpacked_by_the_tool(packed: &[u8]) -> Vec<u8> {
         let mut child = Command::new("lz4").args(["-d", "-c"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
@@ -341,6 +424,19 @@ mod tests {
         assert_eq!(packed[..4], [0x02, 0x21, 0x4c, 0x18]);
         assert!(packed.len() < input.len());
         assert_eq!(unpacked_by_the_tool(&packed), input, "the reference tool reads it");
+        let mut back = Vec::new();
+        lz4_flex::frame::FrameDecoder::new(packed.as_slice()).read_to_end(&mut back).unwrap();
+        assert_eq!(back, input);
+    }
+
+    #[test]
+    fn high_compression_legacy_stream_unpacks_and_is_not_larger() {
+        let input: Vec<u8> = (0..20u32 << 20).map(|i| if i % 3 == 0 { (i / 7) as u8 } else { 0x5a }).collect();
+        let fast = lz4_legacy(&input);
+        let packed = lz4_legacy_hc(&input);
+        assert_eq!(packed[..4], [0x02, 0x21, 0x4c, 0x18]);
+        assert!(packed.len() <= fast.len(), "HC compresses no worse than the fast block compressor");
+        assert!(packed.len() < input.len());
         let mut back = Vec::new();
         lz4_flex::frame::FrameDecoder::new(packed.as_slice()).read_to_end(&mut back).unwrap();
         assert_eq!(back, input);

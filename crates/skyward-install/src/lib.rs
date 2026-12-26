@@ -15,6 +15,7 @@ pub mod package;
 pub mod script;
 pub mod signature;
 pub mod upgrade;
+pub mod vendor_boot;
 pub mod wipe;
 
 #[cfg(target_os = "android")]
@@ -81,12 +82,15 @@ pub const SCRIPT_LOG: &str = "/skyward/run/install-script.log";
 /// What the screen asks of an install besides the package.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// This recovery goes back into the recovery partitions an install
-    /// writes over.
+    /// This recovery goes back into the recovery partitions or vendor_boot
+    /// recovery fragment an install writes over.
     pub keep: bool,
     /// A zip with an install script runs only if it was signed with one of
     /// the keys the phone's updates are signed with.
     pub signed: bool,
+    /// Install scripts cannot restart or power off the phone: reboot(),
+    /// poweroff, halt and sys.powerctl are refused while the script runs.
+    pub block_reboot: bool,
 }
 
 /// What the installer tells the screen, in the order it happens.
@@ -128,8 +132,8 @@ pub enum Event {
     /// A line the install script shows.
     Print(String),
     Progress(Stage),
-    /// The install wrote over this recovery in the recovery partitions,
-    /// which the screen asked to keep: how writing it back went.
+    /// The install wrote over this recovery in its recovery partition or
+    /// vendor_boot, which the screen asked to keep: how writing it back went.
     Reflashed(Reflash),
     /// In rescue, the computer asked for all user data to be erased: the
     /// screen erases it and says how that went with [`Command::Wiped`].
@@ -144,8 +148,8 @@ pub enum Event {
     Finished(Outcome),
 }
 
-/// How this recovery went back into the recovery partitions an install
-/// wrote over.
+/// How this recovery went back into the recovery carrier an install wrote
+/// over.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reflash {
     /// Into those of these slots.
@@ -174,8 +178,8 @@ pub enum Stage {
     /// The zip's signature is checked: bytes read so far of what it is a
     /// signature of, and of all of that.
     Signature { done: u64, total: u64 },
-    /// This recovery is written back into the recovery partitions the
-    /// install wrote over, and read back: bytes so far, of all.
+    /// This recovery is written back into the recovery carrier the install
+    /// wrote over, and read back: bytes so far, of all.
     Reflashing { done: u64, total: u64 },
     /// Room for a system is set aside in the data partition: bytes so far,
     /// of all.

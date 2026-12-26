@@ -73,6 +73,8 @@ pub struct Install {
     /// A zip's install script runs only if the zip was signed with one of
     /// the phone's update keys.
     pub check_signature: bool,
+    /// An install script cannot restart or power off the phone while it runs.
+    pub block_reboot: bool,
     /// Skyward goes back into the recovery partitions an install writes
     /// over.
     pub keep_recovery: bool,
@@ -144,7 +146,7 @@ impl Settings {
             file_transfer: state.file_transfer,
             adb: state.adb,
             wlan: state.wlan_on,
-            install: Install { check_signature: state.check_signature, keep_recovery: state.keep_recovery },
+            install: Install { check_signature: state.check_signature, block_reboot: state.block_reboot, keep_recovery: state.keep_recovery },
             backup: Backup {
                 parts: names(&state.backup, &PARTS),
                 to: match state.backup_to {
@@ -209,6 +211,7 @@ impl Settings {
         state.adb = self.adb;
         state.wlan_on = self.wlan;
         state.check_signature = self.install.check_signature;
+        state.block_reboot = self.install.block_reboot;
         state.keep_recovery = self.install.keep_recovery;
         state.backup = picked(&self.backup.parts, &PARTS);
         match self.backup.to.as_str() {
@@ -260,6 +263,14 @@ impl Kept {
     /// Whether adb is on as the settings file leaves it, which the
     /// recovery needs before its pages are up: as the settings held say,
     /// and with none held, as a recovery starts with.
+    pub fn adb_for_device(&self, device: &str) -> bool {
+        if matches!(device, "madrid" | "hongkong" | "venice") && self.held().is_none() {
+            return false;
+        }
+        self.adb()
+    }
+
+    /// The upstream default for an unspecified device.
     pub fn adb(&self) -> bool {
         self.held().map_or_else(|| Settings::default().adb, |settings| settings.adb)
     }
@@ -339,6 +350,14 @@ mod tests {
     }
 
     #[test]
+    fn the_install_options_default_to_keeping_skyward_and_blocking_reboots() {
+        let install = Install::default();
+        assert!(install.keep_recovery);
+        assert!(install.block_reboot);
+        assert!(!install.check_signature);
+    }
+
+    #[test]
     fn the_settings_go_round_through_their_file() {
         let state = State {
             lang: Lang::En,
@@ -355,6 +374,7 @@ mod tests {
             adb: false,
             wlan_on: true,
             check_signature: true,
+            block_reboot: false,
             keep_recovery: false,
             backup: [false, true, true, true, false],
             backup_to: Place::UsbDrive,
@@ -418,6 +438,16 @@ mod tests {
         assert_eq!(Settings::of(&state), kept, "which the file holds as it was read");
         let place = slider_place(state.brightness);
         assert!((0.49..0.5).contains(&place), "the slider shows it just short of its middle: {place}");
+    }
+
+    #[test]
+    fn vendor_recovery_honours_an_explicit_adb_choice() {
+        for device in ["madrid", "hongkong", "venice"] {
+            assert!(!Kept::Nothing.adb_for_device(device));
+            assert!(!Kept::Unreadable.adb_for_device(device));
+            assert!(Kept::Held(Box::default()).adb_for_device(device));
+        }
+        assert_eq!(Kept::Nothing.adb_for_device("houji"), Kept::Nothing.adb());
     }
 
     #[test]

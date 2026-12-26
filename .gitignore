@@ -1,4 +1,12 @@
 target/
+/tools/
+/out/
+/stock/
+/vendor_boot.img
+/skyward
+/skyward-pack
+/lineflash/bak/
+/lineflash/flash_skyward.log
 .idea/
 .vscode/
 .DS_Store
@@ -15,3 +23,4 @@ NOTES.md
 TODO.md
 *.draft.md
 notes/
+__pycache__/

@@ -10,8 +10,9 @@ use crate::blockmap::BlockMap;
 use crate::ffs::{Endpoints, Shared, Usb};
 use crate::fuse::{self, Fault, LocalFile, Mount};
 use crate::image::{self, Image, ImageKind, Layout, Place, Target};
-use crate::keep::Kept;
+use crate::keep::Kept as RecoveryKept;
 use crate::ota::{self, Log, Status};
+use crate::vendor_boot::VendorKept;
 use crate::package::{self, Build, Package, Phone, Update};
 use crate::script::{self, Bar, Request};
 use crate::signature::{self, Verdict};
@@ -615,40 +616,84 @@ fn update_system<S>(ctx: &mut Context, mount: &Mount<S>, update: &Update) -> Res
 }
 
 /// This recovery, held before an install writes, when the screen asked to
-/// keep it in the recovery partitions; none when it was started without
-/// being flashed.
+/// keep it: from the recovery partitions where the phone has them, or from
+/// the vendor_boot recovery fragment where Skyward lives there.
+enum Kept {
+    Recovery(RecoveryKept),
+    VendorBoot(VendorKept),
+}
+
+impl Kept {
+    fn restore(&self, next: Result<Slot>, progress: &mut dyn FnMut(u64, u64)) -> Result<Option<Vec<Slot>>> {
+        let next = next?;
+        match self {
+            Kept::Recovery(kept) => {
+                let slots = kept.wanted(next)?;
+                if slots.is_empty() {
+                    return Ok(None);
+                }
+                kept.write(&slots, progress)?;
+                Ok(Some(slots))
+            }
+            Kept::VendorBoot(kept) => {
+                let slots = kept.wanted(next)?;
+                if slots.is_empty() {
+                    return Ok(None);
+                }
+                kept.write(&slots, progress)?;
+                Ok(Some(slots))
+            }
+        }
+    }
+}
+
+/// Hold this recovery before an install writes over it, where the screen
+/// asked to keep it; none when it was started without being flashed.
 fn hold(ctx: &Context, current: Slot) -> Result<Option<Kept>> {
     if !ctx.options.keep {
         return Ok(None);
     }
-    let kept = Kept::hold(Path::new(skyward_block::BY_NAME), current).context("hold this recovery from its partition")?;
-    if kept.is_none() {
-        let _ = kmsg("install: the recovery partition does not hold Skyward, so there is none to keep");
+    let dir = Path::new(skyward_block::BY_NAME);
+    if dir.join("recovery_a").try_exists().context("look for recovery_a")? && dir.join("recovery_b").try_exists().context("look for recovery_b")? {
+        let kept = RecoveryKept::hold(dir, current).context("hold this recovery from its partition")?;
+        if kept.is_none() {
+            let _ = kmsg("install: the recovery partition does not hold Skyward, so there is none to keep");
+        }
+        return Ok(kept.map(Kept::Recovery));
     }
-    Ok(kept)
+    if dir.join("vendor_boot_a").try_exists().context("look for vendor_boot_a")? && dir.join("vendor_boot_b").try_exists().context("look for vendor_boot_b")? {
+        let kept = VendorKept::hold(dir, current).context("hold this recovery from vendor_boot")?;
+        if kept.is_none() {
+            let _ = kmsg("install: vendor_boot does not hold Skyward, so there is none to keep");
+        }
+        return Ok(kept.map(Kept::VendorBoot));
+    }
+    let _ = kmsg("install: this phone has no recovery partition or vendor_boot partition to keep Skyward in");
+    Ok(None)
 }
 
-/// Write this recovery back into the recovery partitions the install wrote
-/// over and into that of `next`, the slot that starts next, telling the
-/// screen how far it is and then how it went.
+/// Write this recovery back where the install wrote over it and into the
+/// carrier of `next`, the slot that starts next, telling the screen how far
+/// it is and then how it went.
 fn reflash(ctx: &Context, kept: &Kept, next: Result<Slot>) {
-    let slots = match next.and_then(|next| kept.wanted(next)) {
-        Ok(slots) if slots.is_empty() => return,
-        Ok(slots) => slots,
-        Err(e) => return ctx.send(Event::Reflashed(Reflash::Failed(format!("{e:#}")))),
-    };
     let mut told: Option<Instant> = None;
-    let written = kept.write(&slots, &mut |done, total| {
+    let written = kept.restore(next, &mut |done, total| {
         if done == total || told.is_none_or(|t| t.elapsed() >= PROGRESS_EVERY) {
             ctx.send(Event::Progress(Stage::Reflashing { done, total }));
             told = Some(Instant::now());
         }
     });
-    let _ = kmsg(&format!("install: this recovery written back to {slots:?}: {written:?}"));
-    ctx.send(Event::Reflashed(match written {
-        Ok(()) => Reflash::Written(slots),
-        Err(e) => Reflash::Failed(format!("{e:#}")),
-    }));
+    match written {
+        Ok(None) => {}
+        Ok(Some(slots)) => {
+            let _ = kmsg(&format!("install: this recovery written back to {slots:?}"));
+            ctx.send(Event::Reflashed(Reflash::Written(slots)));
+        }
+        Err(e) => {
+            let _ = kmsg(&format!("install: this recovery was not written back: {e:#}"));
+            ctx.send(Event::Reflashed(Reflash::Failed(format!("{e:#}"))));
+        }
+    }
 }
 
 fn remount_metadata() -> Result<()> {
@@ -1051,6 +1096,111 @@ enum Said {
     Output(String),
 }
 
+/// What stood at the path of a command before the installer put its link
+/// there, to be put back when the script ends.
+enum Before {
+    Nothing,
+    Link(PathBuf),
+    Moved(PathBuf),
+}
+
+struct BlockedLink {
+    path: PathBuf,
+    before: Before,
+}
+
+/// The links that intercept restart/power-off commands while a script runs,
+/// restored when the script ends. The stock setprop is kept reachable for
+/// the installer's own setprop, which lets other properties through.
+struct BlockedPower {
+    links: Vec<BlockedLink>,
+    stock_setprop: Option<PathBuf>,
+}
+
+/// Remove the blocking link at `path` and put back what was there before.
+fn put_back(path: &Path, before: &Before) {
+    let _ = fs::remove_file(path);
+    match before {
+        Before::Nothing => {}
+        Before::Link(target) => {
+            let _ = symlink(target, path);
+        }
+        Before::Moved(backup) => {
+            let _ = fs::rename(backup, path);
+        }
+    }
+}
+
+impl BlockedPower {
+    fn install() -> Result<BlockedPower> {
+        Self::install_in(&[PathBuf::from("/sbin"), PathBuf::from("/system/bin")], Path::new("/system/bin/recovery"))
+    }
+
+    fn install_in(dirs: &[PathBuf], target: &Path) -> Result<BlockedPower> {
+        let mut real_dirs: Vec<PathBuf> = Vec::new();
+        for dir in dirs {
+            fs::create_dir_all(dir).with_context(|| format!("make {}", dir.display()))?;
+            let real = fs::canonicalize(dir).with_context(|| format!("find {}", dir.display()))?;
+            if !real_dirs.contains(&real) {
+                real_dirs.push(real);
+            }
+        }
+        let mut blocked = BlockedPower { links: Vec::new(), stock_setprop: None };
+        for dir in real_dirs {
+            for name in ["reboot", "poweroff", "halt", "shutdown", "setprop"] {
+                let path = dir.join(name);
+                let before = match fs::symlink_metadata(&path) {
+                    Ok(meta) if meta.file_type().is_symlink() => {
+                        let target = fs::read_link(&path).with_context(|| format!("read {}", path.display()))?;
+                        fs::remove_file(&path).with_context(|| format!("take {}", path.display()))?;
+                        if name == "setprop" && blocked.stock_setprop.is_none() {
+                            let resolved = if target.is_absolute() { target.clone() } else { dir.join(&target) };
+                            blocked.stock_setprop = Some(resolved);
+                        }
+                        Before::Link(target)
+                    }
+                    Ok(meta) if !meta.is_dir() => {
+                        let backup = dir.join(format!(".{name}.skyward-stock"));
+                        let _ = fs::remove_file(&backup);
+                        fs::rename(&path, &backup).with_context(|| format!("move {} aside", path.display()))?;
+                        if name == "setprop" && blocked.stock_setprop.is_none() {
+                            blocked.stock_setprop = Some(backup.clone());
+                        }
+                        Before::Moved(backup)
+                    }
+                    Ok(_) => continue,
+                    Err(e) if e.kind() == ErrorKind::NotFound => Before::Nothing,
+                    Err(e) => {
+                        drop(blocked);
+                        return Err(e).with_context(|| format!("look at {}", path.display()));
+                    }
+                };
+                if let Err(e) = symlink(target, &path) {
+                    put_back(&path, &before);
+                    drop(blocked);
+                    return Err(e).with_context(|| format!("link {}", path.display()));
+                }
+                blocked.links.push(BlockedLink { path, before });
+            }
+        }
+        Ok(blocked)
+    }
+
+    /// Where the stock setprop may be run from while the blocking links are
+    /// in place.
+    fn stock_setprop_path(&self) -> Option<&Path> {
+        self.stock_setprop.as_deref()
+    }
+}
+
+impl Drop for BlockedPower {
+    fn drop(&mut self) {
+        for link in self.links.iter().rev() {
+            put_back(&link.path, &link.before);
+        }
+    }
+}
+
 /// A process group, all that is still in it ended once this is let go.
 struct Group(libc::pid_t);
 
@@ -1066,6 +1216,7 @@ impl Drop for Group {
 /// whether it asked for the cache partition to be erased after. What it
 /// leaves running is ended with it.
 fn run_binary(ctx: &Context) -> Result<(i32, bool)> {
+    let blocked = ctx.options.block_reboot.then(BlockedPower::install).transpose()?;
     let mut log = File::create(SCRIPT_LOG).with_context(|| format!("create {SCRIPT_LOG}"))?;
     let (requests_read, requests_write) = pipe()?;
     let (output_read, output_write) = pipe()?;
@@ -1083,6 +1234,13 @@ fn run_binary(ctx: &Context) -> Result<(i32, bool)> {
         .stdin(Stdio::null())
         .stdout(Stdio::from(output_write.try_clone().context("share the script's output")?))
         .stderr(Stdio::from(output_write));
+    let block = ctx.options.block_reboot;
+    if block {
+        command.env("SKYWARD_BLOCK_REBOOT", "1");
+        if let Some(stock) = blocked.as_ref().and_then(BlockedPower::stock_setprop_path) {
+            command.env("SKYWARD_STOCK_SETPROP", stock);
+        }
+    }
     // The script keeps its end of the request pipe across exec, makes files
     // as Android's recovery has it make them, and leads a process group of
     // its own, for what it leaves running to be ended with it.
@@ -1091,6 +1249,9 @@ fn run_binary(ctx: &Context) -> Result<(i32, bool)> {
             libc::umask(0o022);
             if libc::setpgid(0, 0) == -1 || libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
                 return Err(io::Error::last_os_error());
+            }
+            if block {
+                block_reboot_syscall()?;
             }
             Ok(())
         });
@@ -1179,6 +1340,67 @@ fn run_binary(ctx: &Context) -> Result<(i32, bool)> {
     };
     writeln!(log, "[ended: {status}]").context("write the log")?;
     Ok((status.code().unwrap_or_else(|| 128 + status.signal().unwrap_or(0)), wipe_cache))
+}
+
+/// Make `reboot(2)` fail with EPERM in the script and everything it runs, so
+/// a binary or syscall the path links do not catch cannot restart or power
+/// off the phone while interception is on.
+#[cfg(target_arch = "aarch64")]
+fn block_reboot_syscall() -> io::Result<()> {
+    #[repr(C)]
+    struct SockFilter {
+        code: u16,
+        jt: u8,
+        jf: u8,
+        k: u32,
+    }
+    #[repr(C)]
+    struct SockFprog {
+        len: u16,
+        filter: *const SockFilter,
+    }
+    const AUDIT_ARCH_ARM: u32 = 0x4000_0028;
+    const AUDIT_ARCH_AARCH64: u32 = 0xc000_00b7;
+    const SYS_REBOOT_AARCH64: u32 = 142;
+    const SYS_REBOOT_ARM: u32 = 88;
+    const BPF_LD_W_ABS: u16 = 0x20;
+    const BPF_JMP_JEQ_K: u16 = 0x15;
+    const BPF_RET_K: u16 = 0x06;
+    const SECCOMP_RET_ERRNO_EPERM: u32 = 0x0005_0001;
+    const SECCOMP_RET_ALLOW: u32 = 0x7fff_0000;
+    let ld = |k| SockFilter { code: BPF_LD_W_ABS, jt: 0, jf: 0, k };
+    let jeq = |k, jt, jf| SockFilter { code: BPF_JMP_JEQ_K, jt, jf, k };
+    let ret = |k| SockFilter { code: BPF_RET_K, jt: 0, jf: 0, k };
+    // Read the architecture, let aarch64 and 32-bit ARM through to their
+    // own reboot syscall number, and allow every other architecture as is.
+    let filter = [
+        SockFilter { code: BPF_LD_W_ABS, jt: 0, jf: 0, k: 4 },
+        jeq(AUDIT_ARCH_AARCH64, 2, 0),
+        jeq(AUDIT_ARCH_ARM, 5, 0),
+        ret(SECCOMP_RET_ALLOW),
+        ld(0),
+        jeq(SYS_REBOOT_AARCH64, 0, 1),
+        ret(SECCOMP_RET_ERRNO_EPERM),
+        ret(SECCOMP_RET_ALLOW),
+        ld(0),
+        jeq(SYS_REBOOT_ARM, 0, 1),
+        ret(SECCOMP_RET_ERRNO_EPERM),
+        ret(SECCOMP_RET_ALLOW),
+    ];
+    let prog = SockFprog { len: filter.len() as u16, filter: filter.as_ptr() };
+    // PR_SET_NO_NEW_PRIVS = 38, PR_SET_SECCOMP = 22, SECCOMP_MODE_FILTER = 2.
+    if unsafe { libc::prctl(38, 1 as libc::c_ulong, 0 as libc::c_ulong, 0 as libc::c_ulong, 0 as libc::c_ulong) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if unsafe { libc::prctl(22, 2 as libc::c_ulong, &prog as *const SockFprog as usize as libc::c_ulong, 0 as libc::c_ulong, 0 as libc::c_ulong) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+fn block_reboot_syscall() -> io::Result<()> {
+    Ok(())
 }
 
 /// Take away what the script mounted and left mounted, the latest first,

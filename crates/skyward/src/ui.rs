@@ -38,7 +38,7 @@ use skyward_sys::uevent;
 use skyward_systems::Who;
 use skyward_ui::app::{
     App, Asked, BackupAt, BackupEnd, BackupEntry, BackupRefusal, ClashChoice, Data, DownloadEnd, Effect, EraseStop, FileKind, FileOp,
-    FileRow, FileTask, FolderRefused, FsAction, FsRow, HapticScene, Have, Held, ItemEnd, ItemState, JobEnd, Keep, Keys, LeftOut, LeftOutWhy, Log, LogSources,
+    FileRow, FileTask, FolderRefused, FsAction, FsRow, Have, Held, ItemEnd, ItemState, JobEnd, Keep, Keys, LeftOut, LeftOutWhy, Log, LogSources,
     Missing, MountFailure, NotUnlocked, Part, PartKind, PartStop, Place, RenameRefused, Screen, Shot, SkywardEnd, SkywardStage, Target,
     Touch, UsbDrive, UsbLink, Wipe, DATA_OPENING, DATA_PARTITION, DOWNLOADS, INSTALL_UNFINISHED, USB_DRIVE,
 };
@@ -46,7 +46,7 @@ use skyward_ui::fmt::TimeZone;
 use skyward_ui::settings::{Keeper, Kept};
 use skyward_ui::surface::kms::KmsSurface;
 use skyward_ui::{Canvas, Fonts, Lang, Surface};
-use skyward_vab::{Merge, Standing};
+use skyward_vab::{Merge, Slot as VabSlot, Standing};
 use std::collections::{BTreeSet, VecDeque};
 use std::fs;
 use std::io::Write;
@@ -171,17 +171,27 @@ fn normal_max(max: u32) -> Result<u32> {
         let cell: [u8; 4] = bytes.as_slice().try_into().map_err(|_| anyhow!("{} is not one cell", path.display()))?;
         Ok(u32::from_be_bytes(cell))
     };
-    let (normal, full) = NORMAL_MAX
-        .iter()
-        .find(|(normal, _)| node.join(normal).exists())
-        .with_context(|| format!("panel {name} gives its normal maximum as none of {NORMAL_MAX:?}"))?;
+    // Some panels only expose the hardware maximum, not a separate normal
+    // brightness limit. Keep their backlight usable across the full range.
+    let Some((normal, full)) = NORMAL_MAX.iter().find(|(normal, _)| node.join(normal).exists()) else {
+        let _ = skyward_sys::kmsg(&format!("panel {name} gives no normal maximum; using backlight maximum {max}"));
+        return Ok(max);
+    };
     let (normal, full) = (cell(normal)?, cell(full)?);
     ensure!(normal > 0 && normal <= full, "panel {name}: normal maximum {normal} out of {full}");
     Ok((f64::from(max) * f64::from(normal) / f64::from(full)).round() as u32)
 }
 
 /// Leave recovery for the chosen target.
-fn power(target: Target) -> Result<()> {
+/// How a manual vendor_boot patch asked for on the settings page ended.
+enum VendorPatchEvent {
+    Done { slot: VabSlot, result: Result<(), String> },
+}
+
+fn power(target: Target, radio: &mut Option<wlan::Worker>) -> Result<()> {
+    // Dropping the worker requests shutdown and joins it. Finish the
+    // device's WLAN release sequence before asking init to reboot.
+    drop(radio.take());
     skyward_sys::power(match target {
         Target::System => Power::System,
         Target::Recovery => Power::Recovery,
@@ -1176,7 +1186,12 @@ fn detach(services: Vec<Service>) -> Detach {
 /// on a phone that has them, and checks a zip's signature before its
 /// install script runs.
 fn install_options(app: &App) -> Options {
-    Options { keep: app.state.keep_recovery && app.state.recovery_partitions, signed: app.state.check_signature }
+    let keeps_recovery = app.state.recovery_partitions || app.state.vendor_boot_recovery;
+    Options {
+        keep: app.state.keep_recovery && keeps_recovery,
+        signed: app.state.check_signature,
+        block_reboot: app.state.block_reboot,
+    }
 }
 
 /// How often the WLAN page scans while it shows.
@@ -1288,7 +1303,6 @@ struct Pages<'a> {
     /// The frame last drawn.
     screen: Canvas,
     inputs: Inputs,
-    touch_resume: Option<Instant>,
     started: Instant,
     /// Whether the wait for a touch panel to come up is over.
     touch_known: bool,
@@ -1371,6 +1385,8 @@ struct Pages<'a> {
     merger: Option<merge::Merger>,
     /// The second system's work, on a phone that can hold one.
     systems_worker: Option<systems::Worker>,
+    /// Manual patching of a slot's vendor_boot with Skyward, under way.
+    vendor_patcher: Option<skyward_sys::worker::Worker<VendorPatchEvent>>,
     /// A switch the system asked for, under way; then the phone starts the
     /// system switched to.
     switch_asked: bool,
@@ -1387,8 +1403,7 @@ struct Pages<'a> {
     /// Asking the update server, and downloading the full package.
     checker: Option<updates::Worker>,
     downloader: Option<updates::Worker>,
-    /// Asking GitHub for Skyward's newest release, and updating to it.
-    skyward_checker: Option<updates::Worker>,
+    /// Updating Skyward from a chosen image file.
     skyward_updater: Option<updates::Worker>,
     /// The terminal page's shell, from when the page first asks for one.
     shell: Option<pty::Shell>,
@@ -1426,7 +1441,13 @@ impl<'a> Pages<'a> {
             skyward_info::DeviceInfo::of_config(cfg, battery)
         });
         let fonts = Fonts::load(font, 0, mono)?;
-        let mut surface = KmsSurface::open("/dev/dri/card0")?;
+        let mut surface = if cfg.touch.input_name.is_some() {
+            // Dual-panel phones need the matching display as well as the
+            // named front digitizer, regardless of DRM connector order.
+            KmsSurface::open_for_size("/dev/dri/card0", Some((cfg.display.width, cfg.display.height)))?
+        } else {
+            KmsSurface::open("/dev/dri/card0")?
+        };
         let (w, h) = surface.size();
         // A touch controller that follows the panel wakes as the panel goes
         // from rest to running, and at no other time. The recovery service
@@ -1440,7 +1461,7 @@ impl<'a> Pages<'a> {
             surface.settle()?;
         }
         eprintln!("display {}", surface.describe());
-        let inputs = Inputs::open(w, h, cfg.touch.writes.clone())?;
+        let inputs = Inputs::open(w, h, &cfg.touch)?;
         let started = Instant::now();
         let control = Control::open()?;
         let haptics = match cfg.haptics.as_ref().map(Haptics::open).transpose() {
@@ -1479,9 +1500,6 @@ impl<'a> Pages<'a> {
             | Work::SystemStopped => start,
         };
         let mut app = App::new(first, w, h, cfg.display.density as f32 / 160.0);
-        if cfg.haptics.as_ref().is_some_and(|haptics| haptics.cirrus.is_some()) {
-            app.enable_detailed_haptics();
-        }
         app.set_screen_corners(cfg.display.corner_radius as f32);
         // The settings kept from the starts before, read before the port came
         // up, are back before the first frame, and before file transfer
@@ -1502,6 +1520,7 @@ impl<'a> Pages<'a> {
             }
         };
         app.take_settings(kept.held(), named);
+        app.state.adb = kept.adb_for_device(&cfg.device.codename);
         for what in missing {
             app.started_without(what);
         }
@@ -1575,6 +1594,7 @@ impl<'a> Pages<'a> {
         let by_name = Path::new(skyward_block::BY_NAME);
         let both = |base: &str| -> Result<bool> { Ok(by_name.join(format!("{base}_a")).try_exists()? && by_name.join(format!("{base}_b")).try_exists()?) };
         app.state.recovery_partitions = both("recovery")?;
+        app.state.vendor_boot_recovery = !app.state.recovery_partitions && both("vendor_boot")?;
         app.state.dual_boot = app.state.recovery_partitions && both("boot")? && both("init_boot")?;
         // The second system's work; the systems are read at once, for the home
         // page to name the one that starts, once a switch cut off before is
@@ -1610,7 +1630,6 @@ impl<'a> Pages<'a> {
             surface,
             screen,
             inputs,
-            touch_resume: None,
             started,
             touch_known: false,
             control,
@@ -1649,6 +1668,7 @@ impl<'a> Pages<'a> {
             backuper: None,
             merger: None,
             systems_worker,
+            vendor_patcher: None,
             switch_asked: false,
             switched: false,
             servers: Arc::new(Mutex::new(Vec::new())),
@@ -1657,7 +1677,6 @@ impl<'a> Pages<'a> {
             scanned_at: Instant::now(),
             checker: None,
             downloader: None,
-            skyward_checker: None,
             skyward_updater: None,
             shell: None,
             plugged: None,
@@ -1792,7 +1811,7 @@ impl<'a> Pages<'a> {
         if let Some(w) = &cfg.wlan {
             self.app.state.wlan = Some(Wlan::default());
             let modules = cfg.modules.sources.iter().map(|s| skyward_modules::source_dir(s)).collect::<Result<Vec<_>>>()?;
-            let libraries = secure::libraries().unwrap_or_else(|e| {
+            let libraries = secure::libraries(cfg.device.stage_vndk).unwrap_or_else(|e| {
                 let _ = skyward_sys::kmsg(&format!("the vendor interface's libraries are not open: {e:#}"));
                 None
             });
@@ -1815,7 +1834,7 @@ impl<'a> Pages<'a> {
         let now = monotonic_ms();
         if self.leave_at.is_some_and(|at| now >= at) {
             self.leave_at = None;
-            power(self.leave)?;
+            power(self.leave, &mut self.wlan)?;
         }
         if !self.touch_known && self.started.elapsed() >= TOUCH_WAIT {
             self.touch_known = true;
@@ -1866,6 +1885,7 @@ impl<'a> Pages<'a> {
         self.backup_told(now);
         self.merge_told(now)?;
         self.systems_told(now)?;
+        self.vendor_patch_told(now);
         self.wlan_told(now)?;
         self.keep_settings(now)?;
         self.updates_told(now)?;
@@ -1898,12 +1918,18 @@ impl<'a> Pages<'a> {
         Ok(())
     }
 
-    fn motor_effect(&mut self, scene: HapticScene) -> Result<()> {
-        if let Some(h) = &mut self.haptics
-            && let Err(e) = h.play(scene, self.app.state.vibration)
-        {
-            self.haptics = None;
-            skyward_sys::kmsg(&format!("the vibration motor stopped: {e:#}"))?;
+    /// One click of the motor, as strong as the settings say.
+    fn click(&mut self) -> Result<()> {
+        if let Some(h) = &mut self.haptics {
+            h.click(self.app.state.vibration)?;
+        }
+        Ok(())
+    }
+
+    /// The motor's ticks of the screen going off.
+    fn ticks(&mut self) -> Result<()> {
+        if let Some(h) = &mut self.haptics {
+            h.ticks()?;
         }
         Ok(())
     }
@@ -1966,17 +1992,10 @@ impl<'a> Pages<'a> {
                 shown = true;
             }
             if self.blanked {
-                self.touch_resume = self.cfg.touch.resume_delay_ms.map(|ms| Instant::now() + Duration::from_millis(ms.into()));
+                self.inputs.rearm();
             }
             self.blanked = false;
-            if self.touch_resume.is_some_and(|at| Instant::now() >= at) {
-                self.touch_resume = None;
-                if self.inputs.has_panel() && let Err(e) = self.inputs.configure_touch() {
-                    let _ = skyward_sys::kmsg(&format!("restore touchscreen after wake: {e:#}"));
-                }
-            }
         } else if !self.blanked {
-            self.touch_resume = None;
             // Black out the panel's frame memory before the backlight goes
             // to 0 and the display off, so an OLED that floors the backlight
             // above zero rather than cutting it shows nothing as it goes off.
@@ -2027,8 +2046,7 @@ impl<'a> Pages<'a> {
         let until_due = self.app.deadline(now).map(|d| d.saturating_sub(now) as i32);
         // A resting panel turns off once its rest is over.
         let rest_left = self.rested_at.map(|at| REST.saturating_sub(at.elapsed()).as_millis() as i32);
-        let touch_left = self.touch_resume.map(|at| at.saturating_duration_since(Instant::now()).as_millis() as i32);
-        let timeout = if ahead { 0 } else { until_due.into_iter().chain(rest_left).chain(touch_left).min().map_or(1000, |t| t.clamp(floor, 1000)) };
+        let timeout = if ahead { 0 } else { until_due.into_iter().chain(rest_left).min().map_or(1000, |t| t.clamp(floor, 1000)) };
         sleeper.allow(self.may_sleep()?);
         let mut fds = vec![self.inputs.fd(), uevents.fd(), sleeper.fd()];
         if let Some(i) = &self.installer {
@@ -2073,14 +2091,14 @@ impl<'a> Pages<'a> {
         if let Some(d) = &self.downloader {
             fds.push(d.fd());
         }
-        if let Some(c) = &self.skyward_checker {
-            fds.push(c.fd());
-        }
         if let Some(u) = &self.skyward_updater {
             fds.push(u.fd());
         }
         if let Some(s) = &self.systems_worker {
             fds.push(s.fd());
+        }
+        if let Some(p) = &self.vendor_patcher {
+            fds.push(p.fd());
         }
         fds.push(self.readings.fd());
         wait(&fds, timeout)
@@ -2103,8 +2121,8 @@ impl<'a> Pages<'a> {
             || self.part_worker.is_some()
             || self.checker.is_some()
             || self.downloader.is_some()
-            || self.skyward_checker.is_some()
             || self.skyward_updater.is_some()
+            || self.vendor_patcher.is_some()
             || systems_busy;
         let joining = self.app.state.wlan.as_ref().and_then(|w| w.joined.as_ref()).is_some_and(|j| matches!(j.stage, Joining::Joining | Joining::Addressing));
         let running = match &self.shell {
@@ -2213,7 +2231,7 @@ impl Pages<'_> {
                     if again {
                         bcb::write(&self.misc, &bcb::Bcb { command: "boot-rescue".into(), args: Vec::new() })?;
                     }
-                    power(target)?;
+                    power(target, &mut self.wlan)?;
                 }
             }
         }
@@ -2467,7 +2485,7 @@ impl Pages<'_> {
                     }
                     self.switch_asked = false;
                     self.switched = true;
-                    power(Target::System)?;
+                    power(Target::System, &mut self.wlan)?;
                 }
                 systems::Event::Failed(why) => {
                     skyward_sys::kmsg(&format!("work on the systems failed: {why}"))?;
@@ -2608,7 +2626,7 @@ impl Pages<'_> {
                     self.app.download_ended(end, have, now);
                     fetched = true;
                 }
-                updates::Event::Checked(_) | updates::Event::SkywardChecked(_) | updates::Event::Writing { .. } => {
+                updates::Event::Checked(_) | updates::Event::Writing { .. } => {
                     unreachable!("a download asks nothing of its own, and writes nothing")
                 }
             }
@@ -2619,42 +2637,26 @@ impl Pages<'_> {
         Ok(())
     }
 
-    /// What asking GitHub for Skyward's newest release, and updating to it,
-    /// told.
+    /// What updating Skyward from a chosen image file told.
     fn skyward_told(&mut self, now: u64) -> Result<()> {
-        let told = self.skyward_checker.as_ref().map(updates::Worker::events).unwrap_or_default();
-        let mut asked = false;
-        for ev in told {
-            let updates::Event::SkywardChecked(answer) = ev else { unreachable!("asking GitHub downloads nothing") };
-            skyward_sys::kmsg(&format!("GitHub told of Skyward's newest release: {answer:?}"))?;
-            self.app.skyward_checked(answer);
-            asked = true;
-        }
-        if asked {
-            self.skyward_checker = None;
-        }
         let told = self.skyward_updater.as_ref().map(updates::Worker::events).unwrap_or_default();
         let mut updated = false;
         for ev in told {
             match ev {
-                updates::Event::Progress(progress, rate) => self.app.skyward_progress(SkywardStage::Download(progress), rate),
-                updates::Event::Waiting(waiting) => self.app.skyward_waiting(waiting),
-                updates::Event::Writing { done, total } => self.app.skyward_progress(SkywardStage::Write { done, total }, 0),
+                updates::Event::Writing { done, total } => self.app.skyward_progress(SkywardStage::Write { done, total }),
                 updates::Event::Ended(end) => {
                     let end = match end {
                         updates::End::Updated(slots) => SkywardEnd::Updated(slots),
-                        updates::End::Stopped => SkywardEnd::Stopped,
-                        updates::End::Failed(why) => SkywardEnd::Download(why),
                         updates::End::LowCharge(low) => SkywardEnd::LowCharge { level: low.level, charging: low.charging },
                         updates::End::NotWritten(why) => SkywardEnd::NotWritten(why),
                         updates::End::WriteFailed(slots, why) => SkywardEnd::WriteFailed(slots, why),
-                        updates::End::Downloaded => unreachable!("Skyward's build is written once it is downloaded"),
+                        _ => unreachable!("a local update does not end with a network download"),
                     };
                     skyward_sys::kmsg(&format!("updating Skyward ended: {end:?}"))?;
                     self.app.skyward_ended(end, now);
                     updated = true;
                 }
-                updates::Event::Checked(_) | updates::Event::SkywardChecked(_) => unreachable!("an update asks nothing of its own"),
+                _ => unreachable!("a local update asks nothing over the network"),
             }
         }
         if updated {
@@ -2849,13 +2851,12 @@ impl Pages<'_> {
     /// Do what a page asks for, and give what the pages ask for in answer
     /// to it.
     fn effect(&mut self, fx: Effect, now: u64) -> Result<Vec<Effect>> {
-        let cfg = self.cfg;
         match fx {
             // Leaving is the user's answer to whatever the request
             // still kept in misc asked.
             Effect::Reboot(target) => {
                 self.done_with_request()?;
-                power(target)?
+                power(target, &mut self.wlan)?
             }
             Effect::Dismiss => self.done_with_request()?,
             Effect::FactoryReset { keep, systems } => self.reset(keep, systems, now)?,
@@ -2872,9 +2873,8 @@ impl Pages<'_> {
                 }
             }
             Effect::ShellTo(folder) => self.shell_to(&folder, now)?,
-            Effect::Haptic => self.motor_effect(HapticScene::Click)?,
-            Effect::Ticks => self.motor_effect(HapticScene::ScreenOff)?,
-            Effect::HapticScene(scene) => self.motor_effect(scene)?,
+            Effect::Haptic => self.click()?,
+            Effect::Ticks => self.ticks()?,
             // The panel shows the last frame drawn, which is what is
             // saved; one that cannot be is the page's to report.
             Effect::Screenshot { storage } => {
@@ -2907,6 +2907,7 @@ impl Pages<'_> {
             Effect::ReadMounts => self.app.set_mounts(self.mounts()),
             Effect::ReadSlots => self.app.set_boot_slots(read_slots()),
             Effect::SetSlot(slot) => self.app.slot_switched(set_slot(slot), now),
+            Effect::PatchVendorBoot(slot) => self.patch_vendor_boot(slot, now)?,
             Effect::ReadSystems => self.systems()?.send(systems::Task::Read),
             // An install still under way may yet write the boot
             // partitions; a switch waits for it.
@@ -2992,25 +2993,7 @@ impl Pages<'_> {
             Effect::CheckUpdate => self.check_update()?,
             Effect::Download(release) => self.download(release, now)?,
             Effect::StopDownload => self.downloader.as_ref().context("there is no download to stop")?.stop(),
-            Effect::CheckSkyward => {
-                ensure!(self.skyward_checker.is_none(), "GitHub is being asked already");
-                let probe = cfg.wlan.as_ref().context("the phone's WLAN is not brought up")?.probe.clone();
-                let task = updates::Task::CheckSkyward { probe, codename: cfg.device.codename.clone() };
-                self.skyward_checker = Some(updates::Worker::start(task, self.servers.clone())?);
-            }
-            // The zip goes into the recovery's own folder, which is
-            // in memory, before its image goes into the recovery
-            // partitions.
-            Effect::UpdateSkyward(build) => {
-                ensure!(self.skyward_updater.is_none(), "Skyward is being updated already");
-                ensure!(self.installer.is_none(), "an installer is running already");
-                skyward_sys::kmsg(&format!("updating Skyward to {}", build.name))?;
-                let path = Path::new(skyward_sys::RUN).join(&build.name);
-                let probe = cfg.wlan.as_ref().context("the phone's WLAN is not brought up")?.probe.clone();
-                let task = updates::Task::UpdateSkyward { build, probe, codename: cfg.device.codename.clone(), path };
-                self.skyward_updater = Some(updates::Worker::start(task, self.servers.clone())?);
-            }
-            Effect::StopSkywardUpdate => self.skyward_updater.as_ref().context("Skyward is not being updated")?.stop(),
+            Effect::UpdateSkyward { place, path } => self.start_skyward_update(place, &path, now)?,
             // Logs that cannot be saved are the page's to report;
             // the recovery carries on.
             Effect::ExportLogs { logs, storage } => {
@@ -3113,10 +3096,85 @@ impl Pages<'_> {
         self.systems_worker.as_mut().context("this phone holds no second system")
     }
 
+    /// Patch `slot`'s vendor_boot with the overlay of the running Skyward,
+    /// on a thread of its own; the page hears how it went with
+    /// [`App::vendor_boot_patched`].
+    fn patch_vendor_boot(&mut self, slot: VabSlot, now: u64) -> Result<()> {
+        let busy = self.installer.is_some()
+            || self.vendor_patcher.is_some()
+            || self.skyward_updater.is_some()
+            || self.part_worker.is_some()
+            || self.eraser.is_some();
+        if busy {
+            self.app.vendor_boot_patched(slot, Err("other work is under way already".into()), now);
+            return Ok(());
+        }
+        let current = match skyward_vab::current_slot() {
+            Ok(Some(current)) => current,
+            Ok(None) => {
+                self.app.vendor_boot_patched(slot, Err("not an A/B phone".into()), now);
+                return Ok(());
+            }
+            Err(e) => {
+                self.app.vendor_boot_patched(slot, Err(format!("{e:#}")), now);
+                return Ok(());
+            }
+        };
+        let dir = PathBuf::from(skyward_block::BY_NAME);
+        skyward_sys::kmsg(&format!("patching vendor_boot slot {} with Skyward, as the settings page asked", slot.letter()))?;
+        match skyward_sys::worker::Worker::start("vendor_boot_patch", move |tell| {
+            let result = skyward_install::vendor_boot::patch_slot(&dir, current, slot).map_err(|e| format!("{e:#}"));
+            tell.tell(VendorPatchEvent::Done { slot, result });
+        }) {
+            Ok(worker) => self.vendor_patcher = Some(worker),
+            Err(e) => self.app.vendor_boot_patched(slot, Err(format!("{e:#}")), now),
+        }
+        Ok(())
+    }
+
+    /// Update Skyward from the image at `path` in `place`, on a thread of its
+    /// own; the page hears how it went with [`App::skyward_progress`] and
+    /// [`App::skyward_ended`].
+    fn start_skyward_update(&mut self, place: Place, path: &str, now: u64) -> Result<()> {
+        let busy = self.skyward_updater.is_some()
+            || self.installer.is_some()
+            || self.vendor_patcher.is_some()
+            || self.part_worker.is_some()
+            || self.eraser.is_some();
+        if busy {
+            self.app.skyward_ended(SkywardEnd::NotWritten("other work is under way already".into()), now);
+            return Ok(());
+        }
+        let image = in_place(place, path);
+        skyward_sys::kmsg(&format!("updating Skyward from {}", image.display()))?;
+        let task = updates::Task::UpdateSkyward {
+            path: image,
+            codename: self.cfg.device.codename.clone(),
+            vendor_boot: self.app.state.vendor_boot_recovery,
+        };
+        match updates::Worker::start(task, self.servers.clone()) {
+            Ok(worker) => self.skyward_updater = Some(worker),
+            Err(e) => self.app.skyward_ended(SkywardEnd::NotWritten(format!("{e:#}")), now),
+        }
+        Ok(())
+    }
+
+    /// What the manual vendor_boot patch told since the last turn.
+    fn vendor_patch_told(&mut self, now: u64) {
+        let told = self.vendor_patcher.as_ref().map(skyward_sys::worker::Worker::events).unwrap_or_default();
+        for event in told {
+            let VendorPatchEvent::Done { slot, result } = event;
+            self.vendor_patcher = None;
+            self.app.vendor_boot_patched(slot, result, now);
+        }
+    }
+
     /// Whether an install may start: none runs, and file transfer has let
     /// internal storage go, which the page is told otherwise.
     fn may_install(&mut self, now: u64) -> Result<bool> {
         ensure!(self.installer.is_none(), "an installer is running already");
+        ensure!(self.vendor_patcher.is_none(), "vendor_boot is being patched already");
+        ensure!(self.skyward_updater.is_none(), "Skyward is being updated already");
         withhold(&mut self.transfer, &mut self.app, now)
     }
 

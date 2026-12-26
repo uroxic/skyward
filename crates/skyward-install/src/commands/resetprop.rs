@@ -102,6 +102,9 @@ fn parse(args: &[OsString]) -> Result<Asked, String> {
 /// Set `name` to `value` through init, which sets a read-only property once
 /// only: setting one to the value it has already is no change.
 fn set(name: &str, value: &str) -> Result<(), String> {
+    if name == "sys.powerctl" && std::env::var_os("SKYWARD_BLOCK_REBOOT").is_some() {
+        return Err("sys.powerctl is blocked by Skyward during install".into());
+    }
     if name.starts_with("ro.")
         && let Some(now) = skyward_sys::prop(name)
     {

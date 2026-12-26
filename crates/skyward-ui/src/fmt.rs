@@ -1103,17 +1103,6 @@ pub fn download_failure(l: Lang, f: &DownloadFailure) -> String {
     }
 }
 
-/// Why downloading Skyward's build did not end with it whole. It goes into
-/// the recovery's own folder, which is in memory.
-pub fn skyward_download_failure(l: Lang, f: &DownloadFailure) -> String {
-    match f {
-        DownloadFailure::NoRoom { needed, free } => texts::download::failed::no_memory(l, file_size(*needed), file_size(*free)),
-        DownloadFailure::Damaged => l.pick(texts::download::failed::SKYWARD_DAMAGED).into(),
-        DownloadFailure::Changed => unreachable!("GitHub is not asked again where a build is"),
-        DownloadFailure::Other(why) => texts::download::failed::other(l, why),
-    }
-}
-
 /// How the terminal page's shell ended.
 pub fn term_end(l: Lang, end: &TermEnd) -> String {
     match end {

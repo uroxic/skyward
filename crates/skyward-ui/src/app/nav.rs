@@ -184,6 +184,7 @@ impl App {
                     fx.push(Effect::ReadPlace(place, up));
                     return false;
                 }
+                self.state.skyward_pick = false;
             }
             Screen::FileInfo => {
                 self.state.file = None;
@@ -267,19 +268,20 @@ impl App {
             }
             // What was typed and not done with is given up.
             Screen::BackupName => self.state.naming = None,
-            // The page stays while Skyward is updated: once downloaded, the
-            // build is written at once, which nothing may cut short.
-            Screen::SkywardUpdate => match self.state.skyward_job.as_ref().filter(|j| j.outcome.is_none()).map(|j| j.stage) {
-                Some(Some(SkywardStage::Write { .. })) => {
-                    self.say(l.pick(texts::toast::back::WRITING), now);
+            // The page stays while Skyward is updated: the chosen image is
+            // checked and written at once, which nothing may cut short.
+            Screen::SkywardUpdate => {
+                if let Some(job) = self.state.skyward_job.as_ref().filter(|j| j.outcome.is_none()) {
+                    let said = if matches!(job.stage, Some(SkywardStage::Write { .. })) {
+                        texts::toast::back::WRITING
+                    } else {
+                        texts::toast::back::WAIT
+                    };
+                    self.say(l.pick(said), now);
                     return false;
                 }
-                Some(_) => {
-                    self.say(l.pick(WAIT_OR_STOP), now);
-                    return false;
-                }
-                None => {}
-            },
+                self.state.skyward_pick = false;
+            }
             // A restore that has begun writing cannot be stopped.
             Screen::BackupJob => {
                 let job = self.state.backup_job.as_ref().expect("the backup page shows work");
@@ -399,10 +401,9 @@ impl App {
                 }
                 fx
             }
-            // Skyward's own page asks GitHub the same way.
-            Screen::SkywardUpdate if matches!(self.state.skyward_check, SkywardCheck::Idle | SkywardCheck::Failed(_)) && self.state.online() => {
-                self.state.skyward_check = SkywardCheck::Asking;
-                vec![Effect::CheckSkyward]
+            Screen::SkywardUpdate => {
+                self.state.skyward_pick = false;
+                Vec::new()
             }
             Screen::Wlan if self.state.wlan.as_ref().is_some_and(|w| w.power == Power::On) => vec![Effect::ScanWlan],
             _ => Vec::new(),

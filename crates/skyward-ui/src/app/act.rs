@@ -8,6 +8,9 @@ impl App {
         let l = self.state.lang;
         match action {
             Action::Open(s) => {
+                if matches!(s, Screen::Choose(_)) {
+                    self.state.skyward_pick = false;
+                }
                 if s == Screen::Search && self.screen() == Screen::Home && !self.split_active() {
                     // The bar moves up from where it stands unfolded: a
                     // page easing there for the keys gets there at once.
@@ -78,6 +81,7 @@ impl App {
                     Switch::Compress => &mut self.state.compress,
                     Switch::Verify => &mut self.state.verify,
                     Switch::Signature => &mut self.state.check_signature,
+                    Switch::BlockReboot => &mut self.state.block_reboot,
                     Switch::KeepRecovery => &mut self.state.keep_recovery,
                     Switch::ShowPassword => &mut self.state.show_password,
                     Switch::KeepBackups => &mut self.state.keep_backups,
@@ -165,6 +169,15 @@ impl App {
                     self.state.asking_delete = false;
                     self.state.confirm = 0.0;
                     self.refresh();
+                }
+            }
+            Action::PatchVendorBoot(slot) => {
+                if matches!(self.state.vendor_boot_patch, Some(VendorBootPatch::Running(_))) {
+                    self.say(l.pick(texts::settings::VENDOR_BOOT_BUSY), now);
+                } else {
+                    self.state.vendor_boot_patch = Some(VendorBootPatch::Running(slot));
+                    self.refresh();
+                    return vec![Effect::PatchVendorBoot(slot)];
                 }
             }
             Action::RebootTo(target) => return vec![Effect::Reboot(target)],
@@ -457,6 +470,9 @@ impl App {
                         self.state.folder_mut(screen).leave(scroll);
                         return vec![Effect::ReadPlace(place, path)];
                     }
+                    FileKind::File | FileKind::Link { folder: false, .. } if self.state.skyward_pick => {
+                        return self.update_skyward_image(place, path, now);
+                    }
                     FileKind::File | FileKind::Link { folder: false, .. } => return self.install_file(place, path, entry.size, now),
                     FileKind::Special => unreachable!("a place lists no special files"),
                 }
@@ -627,46 +643,7 @@ impl App {
                 let Have::Whole(size) = self.state.have else { unreachable!("only a whole package is offered to install") };
                 return self.install_file(Place::Storage, format!("{DOWNLOADS}/{name}"), size, now);
             }
-            // Asking takes a network, which the WLAN page joins.
-            Action::CheckSkyward => {
-                if !self.state.online() {
-                    self.open(Screen::Wlan);
-                    return self.arrive_at(Screen::Wlan);
-                }
-                if self.state.skyward_check != SkywardCheck::Asking {
-                    self.state.skyward_check = SkywardCheck::Asking;
-                    self.refresh();
-                    return vec![Effect::CheckSkyward];
-                }
-            }
-            // The build goes into the recovery partitions an install may
-            // write too, so one waits for the other.
-            Action::UpdateSkyward => {
-                let build = self.state.skyward_newest().and_then(|n| n.build.clone()).expect("the update is offered for the newest release's build");
-                if !self.state.online() {
-                    self.open(Screen::Wlan);
-                    return self.arrive_at(Screen::Wlan);
-                }
-                if !matches!(self.state.install, Install::Idle | Install::Finished { .. }) {
-                    self.say(l.pick(INSTALL_UNFINISHED), now);
-                    return Vec::new();
-                }
-                if !self.state.updating_skyward() {
-                    self.state.skyward_job = Some(SkywardJob { stage: None, rate: 0, waiting: false, outcome: None, stopping: false });
-                    self.refresh();
-                    return vec![Effect::UpdateSkyward(build)];
-                }
-            }
-            // Only the download stops: writing, once begun, goes on to its
-            // end.
-            Action::StopSkywardUpdate => {
-                let job = self.state.skyward_job.as_mut().expect("only an update under way is stopped");
-                if job.outcome.is_none() && !job.stopping && !matches!(job.stage, Some(SkywardStage::Write { .. })) {
-                    job.stopping = true;
-                    self.refresh();
-                    return vec![Effect::StopSkywardUpdate];
-                }
-            }
+            Action::PickSkywardImage(place) => return self.pick_skyward_image(place, now),
             Action::Unavailable(text) => self.say(text, now),
         }
         Vec::new()

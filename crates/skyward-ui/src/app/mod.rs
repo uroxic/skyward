@@ -27,7 +27,6 @@ use crate::widgets::{self, Bar, Bolt, Cap, Layer, WlanMark};
 use skyward_info::DeviceInfo;
 use skyward_install::{Candidate as FlashCandidate, Event, ImageKind, Outcome, Place as FlashPlace, Reflash, Refusal, Stage, Target as FlashTarget};
 use skyward_net::download::{Failure, Progress};
-use skyward_net::github::{Build, Newest};
 use skyward_net::release::{Release, Unanswered};
 use skyward_net::saved::{Saved, SavedNetworks, SSID_MAX};
 use skyward_net::supplicant::Security;
@@ -165,8 +164,8 @@ pub enum Screen {
     /// Where an update the system installed stands, and merging it into
     /// the slot it went to.
     Update,
-    /// Skyward's newest release, and updating to it: its build for the
-    /// phone downloaded and written into the recovery partitions.
+    /// Updating Skyward itself from an image file: choosing the image and
+    /// following the write into the recovery or vendor_boot overlay.
     SkywardUpdate,
     /// Skyward's own licence.
     License,
@@ -292,6 +291,8 @@ pub enum Action {
     Sideload,
     /// Send the image to one of the partitions it fits.
     FlashPartition(usize),
+    /// Patch this slot's vendor_boot with the running Skyward.
+    PatchVendorBoot(Slot),
     /// Send the image to these slots.
     FlashSlots(Pick),
     /// Leave the recovery for this target at once.
@@ -458,13 +459,8 @@ pub enum Action {
     StopDownload,
     /// Install the full package downloaded.
     InstallDownloaded,
-    /// Ask GitHub for Skyward's newest release.
-    CheckSkyward,
-    /// Download the newest release's build for the phone and write it into
-    /// the recovery partitions.
-    UpdateSkyward,
-    /// Stop downloading the build.
-    StopSkywardUpdate,
+    /// Choose an image file in `place` to update Skyward from.
+    PickSkywardImage(Place),
     /// A control whose work is not wired up yet; touching it says so.
     Unavailable(&'static str),
 }
@@ -506,27 +502,15 @@ pub enum Shot {
     Held,
 }
 
-/// An interaction with its own haptic waveform.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HapticScene {
-    Click,
-    Key,
-    Back,
-    Switch,
-    Slider,
-    LongPress,
-    ScreenOff,
-}
-
 /// Work the runtime carries out on the UI's behalf.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
     Reboot(Target),
     /// A short tap of the vibration motor.
     Haptic,
-    /// Feedback for a specific interaction on phones with a haptic profile.
-    HapticScene(HapticScene),
-    /// Feedback as the power key turns the screen off.
+    /// The motor's two quick ticks as the power key turns the screen off,
+    /// as strong as the phone's own system plays them whatever the
+    /// vibration settings say.
     Ticks,
     /// Save what the panel shows as a picture: into the gallery's
     /// screenshots in the owner's shared storage where `storage` says it is
@@ -545,6 +529,9 @@ pub enum Effect {
     /// Start installing the file at this full path, opened in the file
     /// manager, telling how it goes as [`Effect::Sideload`] does.
     InstallPath(String),
+    /// Patch `slot`'s vendor_boot with the overlay of the running Skyward,
+    /// telling how it went with [`App::vendor_boot_patched`].
+    PatchVendorBoot(Slot),
     /// Write the image the installer holds to `partition`, which lies in
     /// `place`, in the slots `pick` means there.
     Flash { partition: String, place: FlashPlace, pick: Pick },
@@ -711,14 +698,9 @@ pub enum Effect {
     /// goes with [`App::download_progress`] and [`App::download_ended`].
     Download(Release),
     StopDownload,
-    /// Ask GitHub for Skyward's newest release, telling what it answered
-    /// with [`App::skyward_checked`].
-    CheckSkyward,
-    /// Download `build` and write it into the recovery partitions, telling
-    /// how it goes with [`App::skyward_progress`] and
-    /// [`App::skyward_ended`].
-    UpdateSkyward(Build),
-    StopSkywardUpdate,
+    /// Update Skyward from the image at `path` in `place`, telling how it
+    /// goes with [`App::skyward_progress`] and [`App::skyward_ended`].
+    UpdateSkyward { place: Place, path: String },
     /// Merge the update that waits in the slot the phone runs from,
     /// telling how it goes with [`App::set_update`].
     Merge,
@@ -1270,8 +1252,6 @@ type Titles = ((Cow<'static, str>, bool, usize), Blurs, Blurs);
 
 pub struct App {
     pub state: State,
-    detailed_haptics: bool,
-    slider_haptic: Option<(u8, u64)>,
     /// The pages open, the one shown last: each with how far it is
     /// scrolled and where the keys are on it.
     stack: Vec<(Screen, f32, Focus)>,
@@ -1440,10 +1420,6 @@ pub struct App {
 }
 
 impl App {
-    pub fn enable_detailed_haptics(&mut self) {
-        self.detailed_haptics = true;
-    }
-
     pub fn new(start: Screen, w: u32, h: u32, px_per_dp: f32) -> Self {
         let split = crate::theme::is_split(w, h, px_per_dp).then(|| split::Split::new(w, h, px_per_dp));
         let stack = if split.is_some() && start == Screen::Home {
@@ -1454,8 +1430,6 @@ impl App {
         let hero = stack.last().expect("stack non-empty").0 == Screen::About;
         App {
             state: State::default(),
-            detailed_haptics: false,
-            slider_haptic: None,
             stack,
             frame: None,
             spots: None,

@@ -6,7 +6,6 @@ use skyward_install::{
     Target as FlashTarget,
 };
 use skyward_net::download::{Failure as DownloadFailure, Progress};
-use skyward_net::github::{Build, Newest};
 use skyward_net::reach::Reach;
 use skyward_net::release::{Release, Unanswered};
 use skyward_net::saved::{Saved, SavedNetworks, Secret};
@@ -643,7 +642,7 @@ fn main() -> Result<()> {
     let adding = |app: &mut App, name: &str, security: Security, field: Field, choosing: bool| {
         app.state.adding = Some(Adding { name: name.into(), security, field, choosing });
     };
-    let pages: [PageShot; 236] = [
+    let pages: [PageShot; 234] = [
         ("11-install-light-locked", Screen::Install, false, &|app| {
             app.state.data = Data::Locked { user: 0, keys: Keys::Digits, checking: false };
         }),
@@ -1131,57 +1130,53 @@ fn main() -> Result<()> {
             online(app);
             app.update_checked(Err(Unanswered::Login), Have::Nothing);
         }),
-        ("190-skyward-update-light-offline", Screen::SkywardUpdate, false, &|app| {
+        ("190-skyward-update-light-choose", Screen::SkywardUpdate, false, &|app| {
+            app.state.vendor_boot_recovery = true;
+            app.data_waiting(None);
+        }),
+        ("191-skyward-update-light-recovery-choose", Screen::SkywardUpdate, false, &|app| {
             app.state.recovery_partitions = true;
-            app.state.wlan = Some(Wlan::default());
+            app.data_waiting(None);
         }),
-        ("191-skyward-update-light-newer", Screen::SkywardUpdate, false, &|app| {
-            skyward_online(app);
-            app.skyward_checked(Ok(skyward_newest()));
+        ("192-skyward-update-dark-writing", Screen::SkywardUpdate, true, &|app| {
+            app.state.vendor_boot_recovery = true;
+            app.data_waiting(None);
+            app.state.skyward_job = Some(SkywardJob {
+                stage: Some(SkywardStage::Write { done: 140_000_000, total: 419_430_400 }),
+                outcome: None,
+            });
         }),
-        ("192-skyward-update-dark-downloading", Screen::SkywardUpdate, true, &|app| {
-            skyward_online(app);
-            app.skyward_checked(Ok(skyward_newest()));
-            let stage = Some(SkywardStage::Download(Progress::Downloading { done: 17_104_000, total: 43_145_196 }));
-            app.state.skyward_job = Some(SkywardJob { stage, rate: 3_260_000, waiting: false, outcome: None, stopping: false });
+        ("193-skyward-update-light-updated", Screen::SkywardUpdate, false, &|app| {
+            app.state.vendor_boot_recovery = true;
+            app.data_waiting(None);
+            app.state.skyward_job = Some(SkywardJob {
+                stage: None,
+                outcome: Some(SkywardEnd::Updated(vec![Slot::A, Slot::B])),
+            });
         }),
-        ("237-skyward-update-light-waiting", Screen::SkywardUpdate, false, &|app| {
-            skyward_online(app);
-            app.skyward_checked(Ok(skyward_newest()));
-            let stage = Some(SkywardStage::Download(Progress::Downloading { done: 17_104_000, total: 43_145_196 }));
-            app.state.skyward_job = Some(SkywardJob { stage, rate: 0, waiting: true, outcome: None, stopping: false });
-        }),
-        ("193-skyward-update-light-writing", Screen::SkywardUpdate, false, &|app| {
-            skyward_online(app);
-            app.skyward_checked(Ok(skyward_newest()));
-            let stage = Some(SkywardStage::Write { done: 140_000_000, total: 419_430_400 });
-            app.state.skyward_job = Some(SkywardJob { stage, rate: 0, waiting: false, outcome: None, stopping: false });
-        }),
-        ("194-skyward-update-light-updated", Screen::SkywardUpdate, false, &|app| {
-            skyward_online(app);
-            app.skyward_checked(Ok(skyward_newest()));
-            let outcome = Some(SkywardEnd::Updated(vec![Slot::A, Slot::B]));
-            app.state.skyward_job = Some(SkywardJob { stage: None, rate: 0, waiting: false, outcome, stopping: false });
-        }),
-        ("195-skyward-update-dark-latest", Screen::SkywardUpdate, true, &|app| {
-            skyward_online(app);
-            app.skyward_checked(Ok(Newest { version: "0.1.3".into(), newer: false, ..skyward_newest() }));
+        ("195-skyward-update-dark-getting-ready", Screen::SkywardUpdate, true, &|app| {
+            app.state.vendor_boot_recovery = true;
+            app.data_waiting(None);
+            app.state.skyward_job = Some(SkywardJob { stage: None, outcome: None });
         }),
         ("196-skyward-update-light-write-failed", Screen::SkywardUpdate, false, &|app| {
-            skyward_online(app);
-            app.skyward_checked(Ok(skyward_newest()));
-            let why = "/dev/block/by-name/recovery_a reads back different from what was written";
-            let outcome = Some(SkywardEnd::WriteFailed(vec![Slot::A], why.into()));
-            app.state.skyward_job = Some(SkywardJob { stage: None, rate: 0, waiting: false, outcome, stopping: false });
+            app.state.vendor_boot_recovery = true;
+            app.data_waiting(None);
+            let why = "/dev/block/by-name/vendor_boot_a reads back different from what was written";
+            app.state.skyward_job = Some(SkywardJob {
+                stage: None,
+                outcome: Some(SkywardEnd::WriteFailed(vec![Slot::A], why.into())),
+            });
         }),
-        ("197-skyward-update-light-unanswered", Screen::SkywardUpdate, false, &|app| {
-            skyward_online(app);
-            let why = "GitHub answered 403 Forbidden: API rate limit exceeded for 203.0.113.7. (But here's the good news: Authenticated requests get a higher rate limit.)";
-            app.skyward_checked(Err(Unanswered::Failed(why.into())));
+        ("197-skyward-update-light-not-written", Screen::SkywardUpdate, false, &|app| {
+            app.state.vendor_boot_recovery = true;
+            app.data_waiting(None);
+            let why = "the image is Skyward for other, not for nezha";
+            app.state.skyward_job = Some(SkywardJob { stage: None, outcome: Some(SkywardEnd::NotWritten(why.into())) });
         }),
-        ("198-settings-light-skyward-newer", Screen::Settings, false, &|app| {
-            skyward_online(app);
-            app.skyward_checked(Ok(skyward_newest()));
+        ("198-settings-light-skyward-updated", Screen::Settings, false, &|app| {
+            app.state.vendor_boot_recovery = true;
+            app.state.skyward_job = Some(SkywardJob { stage: None, outcome: Some(SkywardEnd::Updated(vec![Slot::A])) });
         }),
         // adb turned off: its switch, alone and with file transfer off
         // too, and what an install from a computer says of where the port
@@ -2421,28 +2416,7 @@ fn online(app: &mut App) {
     app.state.wlan = Some(joined(Joining::Connected(router_link())));
 }
 
-/// A newer release of Skyward than the one running, as GitHub tells of it,
-/// with its zip for the 17 Ultra.
-fn skyward_newest() -> Newest {
-    Newest {
-        version: "0.1.4".into(),
-        newer: true,
-        build: Some(Build {
-            name: "skyward-v0.1.4-nezha-OS4.0.4.0.XPACNXM.zip".into(),
-            url: "https://api.github.com/repos/kirklin/skyward/releases/assets/719751747".into(),
-            link: "https://github.com/kirklin/skyward/releases/download/v0.1.4/skyward-v0.1.4-nezha-OS4.0.4.0.XPACNXM.zip".into(),
-            size: 43_145_196,
-            sha256: "9f6165079529418d8f6635beddfdd9abf9a70c89d69eb467a9922b0db69bfaf1".into(),
-        }),
-    }
-}
 
-/// A phone that keeps its recovery in a partition of each slot, on a
-/// network joined.
-fn skyward_online(app: &mut App) {
-    app.state.recovery_partitions = true;
-    app.state.wlan = Some(joined(Joining::Connected(router_link())));
-}
 
 /// A page as most previews show it: on a phone whose data partition is
 /// open, its owner's own files with it.

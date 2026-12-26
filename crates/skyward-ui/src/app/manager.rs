@@ -221,15 +221,21 @@ impl Folder {
 }
 
 /// Whether a list in a place shows an entry: a folder, or a file the
-/// installer takes. Hidden entries are left out, as the stock file manager
-/// leaves them out.
-fn installable(e: &FileRow) -> bool {
+/// installer takes, or for Skyward's own update an `.img` file. Hidden
+/// entries are left out, as the stock file manager leaves them out.
+fn installable(e: &FileRow, skyward: bool) -> bool {
     if e.name.starts_with('.') {
         return false;
     }
     match e.kind {
         FileKind::Folder { .. } | FileKind::Link { folder: true, .. } => true,
-        FileKind::File | FileKind::Link { folder: false, .. } => installs(e),
+        FileKind::File | FileKind::Link { folder: false, .. } => {
+            if skyward {
+                std::path::Path::new(&e.name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("img"))
+            } else {
+                installs(e)
+            }
+        }
         FileKind::Special => false,
     }
 }
@@ -254,7 +260,11 @@ impl App {
         self.state.file = Some(entry);
         self.state.asking_delete = false;
         self.open(Screen::FileInfo);
-        self.touch_feedback(HapticScene::LongPress, true).into_iter().collect()
+        if self.state.vibrate {
+            vec![Effect::Haptic]
+        } else {
+            Vec::new()
+        }
     }
 
     /// Have the entries of the folder shown ticked, none of them yet, or
@@ -418,9 +428,11 @@ impl App {
 
     /// The runtime listed a folder of `place` at `listed`, its path from
     /// the place's top, or could not: it becomes the folder shown to choose
-    /// a file to install in, with what it holds that may be installed.
+    /// a file to install in, with what it holds that may be installed, or
+    /// the `.img` files to update Skyward from.
     pub fn set_place(&mut self, place: Place, folder: String, files: Result<Vec<FileRow>, String>, listed: i64) {
-        let files = files.map(|entries| entries.into_iter().filter(installable).collect());
+        let skyward = self.state.skyward_pick;
+        let files = files.map(|entries| entries.into_iter().filter(|entry| installable(entry, skyward)).collect());
         self.show_folder(Screen::Choose(place), folder, files, listed);
     }
 

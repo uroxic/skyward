@@ -1,13 +1,11 @@
 //! Asking the phone maker's update server for the newest system and
-//! downloading its full package; and asking GitHub for Skyward's newest
-//! release, downloading its build for the phone and writing it into the
-//! recovery partitions: on a thread of their own that tells the screen how
-//! far they have come.
+//! downloading its full package; and updating Skyward from a local image
+//! file, on a thread of their own that tells the screen how far they have
+//! come.
 
 use anyhow::{Context, Result};
 use skyward_install::upgrade;
 use skyward_net::download::{self, Damaged, Failure, Next, NoRoom, Progress, Refused, Sum, Tries};
-use skyward_net::github::{self, Build, Newest};
 use skyward_net::http::{self, Servers};
 use skyward_net::reach::{self, Reach};
 use skyward_net::release::{self, Installed, Release, Unanswered};
@@ -42,22 +40,16 @@ pub enum Task {
     /// try fails on the way to a server, `probe` says whether the network
     /// is why, which the download then waits for.
     Download { server: String, probe: String, installed: Installed, release: Release, path: PathBuf },
-    /// Ask GitHub for Skyward's newest release and its zip for the phone
-    /// `codename` names; where that fails, `probe` says whether the network
-    /// is why.
-    CheckSkyward { probe: String, codename: String },
-    /// Download `build` to `path`, waiting for the network as a system's
-    /// package does, check that its image is Skyward for the phone
-    /// `codename` names, and write the image into the recovery partitions
-    /// of the slot that starts next and of any other slot that holds
-    /// Skyward.
-    UpdateSkyward { build: Build, probe: String, codename: String, path: PathBuf },
+    /// Read the Skyward image at `path`, check it is Skyward for the phone
+    /// `codename` names, and update Skyward from it: on a `vendor_boot`
+    /// recovery, replace or apply its overlay in the vendor_boot of the
+    /// slot that starts next and of any other slot that holds Skyward; on a
+    /// recovery partition, write the image into those recovery partitions.
+    UpdateSkyward { path: PathBuf, codename: String, vendor_boot: bool },
 }
 
 pub enum Event {
     Checked(Result<Option<Release>, Unanswered>),
-    /// What GitHub answered of Skyward's newest release.
-    SkywardChecked(Result<Newest, Unanswered>),
     /// How far the download has come, and how fast it goes, in bytes a
     /// second.
     Progress(Progress, u64),
@@ -149,60 +141,12 @@ impl Worker {
                     let end = fetch(&servers, &probe, release.urls.clone(), &package, &stopping, &using, &tell, &mut refused);
                     tell(Event::Ended(end));
                 }
-                Task::CheckSkyward { probe, codename } => {
-                    let a = http::agent(servers.clone());
-                    *using.lock().expect("the agent is not held by a thread that panicked") = Some(a.clone());
-                    let answer = github::ask(&a, &codename, skyward_info::VERSION).map_err(|e| unanswered(&e, github::LATEST, &probe, &servers));
-                    tell(Event::SkywardChecked(answer));
-                }
-                // GitHub's API hands the zip out at a short-lived address
-                // of the file itself, which it gives again once one has
-                // run out and is turned down; the release's link on
-                // github.com is tried after it.
-                Task::UpdateSkyward { build, probe, codename, path } => {
-                    // A build that would not be written is not downloaded.
+                Task::UpdateSkyward { path, codename, vendor_boot } => {
                     if let Some(end) = short_of_charge() {
                         tell(Event::Ended(end));
                         return;
                     }
-                    let a = http::agent(servers.clone());
-                    *using.lock().expect("the agent is not held by a thread that panicked") = Some(a.clone());
-                    let located = github::locate(&a, &build.url, skyward_info::VERSION)
-                        .inspect_err(|e| {
-                            let _ = skyward_sys::kmsg(&format!("asking GitHub where {} is: {e:#}", build.name));
-                        })
-                        .ok();
-                    let mut located_again = false;
-                    let mut refused = |a: &ureq::Agent| {
-                        if located_again {
-                            return Again::Retry;
-                        }
-                        located_again = true;
-                        match github::locate(a, &build.url, skyward_info::VERSION) {
-                            Ok(fresh) => Again::From(build.sources(Some(fresh))),
-                            Err(e) => {
-                                let _ = skyward_sys::kmsg(&format!("asking GitHub again where {} is: {e:#}", build.name));
-                                Again::Retry
-                            }
-                        }
-                    };
-                    let sum = Sum::Sha256(build.sha256.clone());
-                    let package = Package { name: &build.name, sum: &sum, length: Some(build.size), path: &path };
-                    let end = match fetch(&servers, &probe, build.sources(located), &package, &stopping, &using, &tell, &mut refused) {
-                        // Stopping asked for as the last of it came is
-                        // stopping still: nothing is written.
-                        End::Downloaded if stopping.load(Ordering::Relaxed) => End::Stopped,
-                        End::Downloaded => write(&path, &codename, &tell),
-                        other => other,
-                    };
-                    // The zip is held in memory, and is done with once
-                    // whole; a part stays, to go on from.
-                    match std::fs::remove_file(&path) {
-                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                            let _ = skyward_sys::kmsg(&format!("delete {}: {e}", path.display()));
-                        }
-                        _ => {}
-                    }
+                    let end = write_image(&path, &codename, vendor_boot, &tell);
                     tell(Event::Ended(end));
                 }
             }
@@ -422,34 +366,46 @@ fn short_of_charge() -> Option<End> {
     }
 }
 
-/// Write the image in the zip at `path`, once it is Skyward for the phone
-/// `codename` names, into the recovery partitions of the slot that starts
-/// next and of any other slot that holds Skyward, telling how far that has
-/// come. The charge is looked at again first, the download having taken
-/// its time.
-fn write(path: &Path, codename: &str, tell: &dyn Fn(Event)) -> End {
-    if let Some(end) = short_of_charge() {
-        return end;
-    }
-    let dir = Path::new(skyward_block::BY_NAME);
-    let ready = || -> Result<(Vec<u8>, Vec<Slot>)> {
-        let image = upgrade::unzip(path)?;
-        upgrade::check(&image, codename)?;
-        let next = skyward_vab::boot::next_slot().context("ask which slot starts next")?;
-        Ok((image, upgrade::slots(dir, next)?))
+/// Update Skyward from the image at `path`, once it is Skyward for the phone
+/// `codename` names. On a `vendor_boot` recovery, only the Skyward overlay in
+/// the vendor_boot of the slot that starts next and of any other slot that
+/// holds Skyward is replaced; on a recovery partition, the image itself is
+/// written into those recovery partitions. `progress` hears how far that has
+/// come.
+fn write_image(path: &Path, codename: &str, vendor_boot: bool, tell: &dyn Fn(Event)) -> End {
+    let image = match std::fs::read(path) {
+        Ok(image) => image,
+        Err(e) => return End::NotWritten(format!("read {}: {e}", path.display())),
     };
-    let (image, slots) = match ready() {
-        Ok(ready) => ready,
+    let dir = Path::new(skyward_block::BY_NAME);
+    let ready = || -> Result<Vec<Slot>> {
+        let next = skyward_vab::boot::next_slot().context("ask which slot starts next")?;
+        if vendor_boot {
+            skyward_install::vendor_boot::update_slots(dir, next)
+        } else {
+            upgrade::check(&image, codename)?;
+            upgrade::slots(dir, next)
+        }
+    };
+    let slots = match ready() {
+        Ok(slots) => slots,
         Err(e) => return End::NotWritten(format!("{e:#}")),
     };
     let mut told: Option<Instant> = None;
-    let written = upgrade::write(dir, &image, &slots, &mut |done, total| {
-        if done == total || told.is_none_or(|t| t.elapsed() >= PROGRESS_EVERY) {
-            tell(Event::Writing { done, total });
-            told = Some(Instant::now());
+    let written = {
+        let mut progress = |done, total| {
+            if done == total || told.is_none_or(|t| t.elapsed() >= PROGRESS_EVERY) {
+                tell(Event::Writing { done, total });
+                told = Some(Instant::now());
+            }
+        };
+        if vendor_boot {
+            skyward_install::vendor_boot::update_from_image(dir, &image, codename, &slots, &mut progress)
+        } else {
+            upgrade::write(dir, &image, &slots, &mut progress)
         }
-    });
-    let _ = skyward_sys::kmsg(&format!("Skyward's build written to {slots:?}: {written:?}"));
+    };
+    let _ = skyward_sys::kmsg(&format!("Skyward updated from {} in {slots:?}: {written:?}", path.display()));
     match written {
         Ok(()) => End::Updated(slots),
         // The first part written is told at once, so nothing told is

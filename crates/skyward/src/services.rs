@@ -62,30 +62,52 @@ const LIBRARY_PATH: &str = "LD_LIBRARY_PATH";
 pub fn start(programs: &[Started], libraries: Option<&Path>) -> Result<()> {
     let known = accounts();
     for program in programs {
-        let (s, who, given) = readied(program, libraries, &known)?;
-        if s.oneshot {
-            let status = to_its_end(&s, &who, &given)?;
-            ensure!(status.success(), "{} {} ended: {status}", s.path, s.args.join(" "));
-            skyward_sys::kmsg(&format!("ran {} {}", s.path, s.args.join(" ")))?;
-            continue;
-        }
-        if program.anew {
-            end_left(&s)?;
-        }
-        // A property the program an earlier run of the recovery service
-        // started has set says nothing of the one started now, which the
-        // programs after it wait for.
-        if let Some(property) = s.ready_property.as_ref().filter(|_| running(&s.path).is_none())
-            && skyward_sys::prop(property).is_some_and(|value| !value.is_empty())
-        {
-            skyward_sys::set_prop(property, "")?;
-        }
-        let waiting = s.clone();
-        let name = Path::new(&s.path).file_name().map_or_else(|| s.path.clone(), |n| n.to_string_lossy().into_owned());
-        thread::Builder::new().name(name).spawn(move || supervise(&s, &who, &given)).context("start a supervising thread")?;
-        ready(&waiting)?;
+        let service = &program.service;
+        let path = if service.oneshot && service.path.ends_with("/sh") {
+            service.args.first().unwrap_or(&service.path)
+        } else {
+            &service.path
+        };
+        let stage = Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or(path);
+        crate::startup::attempt(service.optional, stage, || start_one(program, libraries, &known))?;
     }
     Ok(())
+}
+
+fn start_one(program: &Started, libraries: Option<&Path>, known: &HashMap<String, u32>) -> Result<()> {
+    if program.service.optional {
+        if !program.anew && program.service.ready_service.as_deref().is_some_and(registered) {
+            return Ok(());
+        }
+        ensure!(Path::new(&program.service.path).is_file(), "{} is missing", program.service.path);
+    }
+    let (s, who, given) = readied(program, libraries, known)?;
+    if s.oneshot {
+        if s.optional {
+            let handed = given.make()?;
+            let mut cmd = command(&s, &who, &given, &handed);
+            crate::startup::oneshot(&mut cmd, Duration::from_secs(10))?;
+        } else {
+            let status = to_its_end(&s, &who, &given)?;
+            ensure!(status.success(), "{} {} ended: {status}", s.path, s.args.join(" "));
+        }
+        return skyward_sys::kmsg(&format!("ran {} {}", s.path, s.args.join(" ")));
+    }
+    if program.anew {
+        end_left(&s)?;
+    }
+    // A property the program an earlier run of the recovery service
+    // started has set says nothing of the one started now, which the
+    // programs after it wait for.
+    if let Some(property) = s.ready_property.as_ref().filter(|_| running(&s.path).is_none())
+        && skyward_sys::prop(property).is_some_and(|value| !value.is_empty())
+    {
+        skyward_sys::set_prop(property, "")?;
+    }
+    let waiting = s.clone();
+    let name = Path::new(&s.path).file_name().map_or_else(|| s.path.clone(), |n| n.to_string_lossy().into_owned());
+    thread::Builder::new().name(name).spawn(move || supervise(&s, &who, &given)).context("start a supervising thread")?;
+    ready(&waiting)
 }
 
 /// Run `program` once to its end and give how it ended, as init runs a
@@ -276,8 +298,8 @@ fn end_left(s: &Service) -> Result<()> {
             return Err(e).with_context(|| format!("end {}, pid {pid}, left by an earlier recovery service", s.path));
         }
     }
-    wait_for(pid)?;
     let until = Instant::now() + READY_TIMEOUT;
+    wait_for(pid, Some(until))?;
     while s.ready_service.as_deref().is_some_and(registered) {
         ensure!(Instant::now() < until, "{}, pid {pid}, is ended and still registered {} seconds on", s.path, READY_TIMEOUT.as_secs());
         thread::sleep(READY_POLL);
@@ -385,7 +407,8 @@ fn ready(s: &Service) -> Result<()> {
         (_, _, Some(n)) => format!("registered no {n}"),
         _ => return Ok(()),
     };
-    let until = Instant::now() + READY_TIMEOUT;
+    let timeout = if s.optional { Duration::from_secs(5) } else { READY_TIMEOUT };
+    let until = Instant::now() + timeout;
     loop {
         if let Some(name) = &s.ready_property
             && skyward_sys::prop(name).is_some_and(|v| !v.is_empty())
@@ -405,7 +428,7 @@ fn ready(s: &Service) -> Result<()> {
             return Ok(());
         }
         if Instant::now() >= until {
-            bail!("{} {waited_on} in {} seconds", s.path, READY_TIMEOUT.as_secs());
+            bail!("{} {waited_on} in {} seconds", s.path, timeout.as_secs());
         }
         thread::sleep(READY_POLL);
     }
@@ -415,7 +438,7 @@ fn supervise(s: &Service, who: &Credentials, given: &Given) -> ! {
     loop {
         let started = Instant::now();
         let ended = match running(&s.path) {
-            Some(pid) => wait_for(pid).map(|()| format!("pid {pid}, left by an earlier recovery service, exited")),
+            Some(pid) => wait_for(pid, None).map(|()| format!("pid {pid}, left by an earlier recovery service, exited")),
             None => run(s, who, given),
         };
         let line = match ended {
@@ -485,10 +508,8 @@ fn command(s: &Service, who: &Credentials, given: &Given, handed: &[(String, Own
 
 /// Lock in memory every file the running programs have mapped or open on
 /// the `mounted` partitions, so they keep working once those partitions
-/// are written over, and give the mount points of the partitions in use:
-/// those the files are on, and those a bundle of libraries was opened from.
-/// A file in a bundle is on the partition the bundle is. The locked
-/// mappings stay for the rest of the recovery's life.
+/// are written over, and give the mount points the files are on. The
+/// locked mappings stay for the rest of the recovery's life.
 pub fn pin(services: &[Service], mounted: &[Mounted]) -> Result<Vec<PathBuf>> {
     let mut files = BTreeSet::new();
     // A program run once has ended, and one between restarts has nothing in
@@ -507,29 +528,16 @@ pub fn pin(services: &[Service], mounted: &[Mounted]) -> Result<Vec<PathBuf>> {
             }
         }
     }
-    // Where each partition's files show: where it is mounted, and where the
-    // bundles opened from it are.
-    let mut places: Vec<(PathBuf, &PathBuf)> = mounted.iter().map(|m| (m.mount_point.clone(), &m.mount_point)).collect();
     let mut busy: Vec<PathBuf> = Vec::new();
-    for bundle in skyward_block::loopdev::opened()? {
-        let Some(m) = mounted.iter().find(|m| bundle.file.starts_with(&m.mount_point)) else { continue };
-        places.extend(skyward_block::mount::points_of(bundle.device)?.into_iter().map(|at| (at, &m.mount_point)));
-        // The bundle's device has its file open even while no program has
-        // a library of it mapped.
-        let _ = skyward_sys::kmsg(&format!("{} is in use: {} is open", m.mount_point.display(), bundle.file.display()));
-        if !busy.contains(&m.mount_point) {
-            busy.push(m.mount_point.clone());
-        }
-    }
     for file in files {
-        let Some((_, point)) = places.iter().find(|(at, _)| file.starts_with(at)) else { continue };
+        let Some(m) = mounted.iter().find(|m| file.starts_with(&m.mount_point)) else { continue };
         if !fs::metadata(&file).with_context(|| format!("stat {}", file.display()))?.is_file() {
             continue;
         }
         lock(&file)?;
         let _ = skyward_sys::kmsg(&format!("kept {} in memory", file.display()));
-        if !busy.contains(point) {
-            busy.push(point.to_path_buf());
+        if !busy.contains(&m.mount_point) {
+            busy.push(m.mount_point.clone());
         }
     }
     Ok(busy)
@@ -592,7 +600,7 @@ pub fn running(path: &str) -> Option<u32> {
 }
 
 /// Wait for a process that is not our child to exit.
-fn wait_for(pid: u32) -> Result<()> {
+fn wait_for(pid: u32, deadline: Option<Instant>) -> Result<()> {
     let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) };
     if fd < 0 {
         let e = io::Error::last_os_error();
@@ -603,14 +611,5 @@ fn wait_for(pid: u32) -> Result<()> {
         return Err(e).context("open a pidfd");
     }
     let fd = unsafe { OwnedFd::from_raw_fd(fd as i32) };
-    let mut pfd = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-    loop {
-        if unsafe { libc::poll(&mut pfd, 1, -1) } >= 0 {
-            return Ok(());
-        }
-        let e = io::Error::last_os_error();
-        if e.kind() != io::ErrorKind::Interrupted {
-            return Err(e).context("wait on the pidfd");
-        }
-    }
+    crate::startup::wait_for_exit(fd.as_raw_fd(), deadline)
 }

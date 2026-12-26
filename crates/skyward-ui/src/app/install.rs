@@ -732,6 +732,25 @@ mod tests {
         assert!(app.state.keep_recovery, "on until turned off");
         tap(&mut app, &f, &i, Action::Toggle(Switch::KeepRecovery));
         assert!(!app.state.keep_recovery);
+
+        let mut app = opened(Screen::Install, &f, &i);
+        app.state.vendor_boot_recovery = true;
+        app.refresh();
+        assert!(offered(&mut app), "a phone whose recovery lives in vendor_boot");
+        assert!(app.state.keep_recovery, "on until turned off");
+    }
+
+    #[test]
+    fn the_install_page_blocks_reboot_commands_by_default() {
+        let (f, i) = (fonts(), info());
+        let mut app = opened(Screen::Install, &f, &i);
+        assert!(app.state.block_reboot, "blocked until turned off");
+        assert!(app.frame(&f, &i).hits.iter().any(|h| h.action == Action::Toggle(Switch::BlockReboot)));
+        app.act(Action::Toggle(Switch::BlockReboot), 0);
+        assert!(!app.state.block_reboot);
+        assert!(!app.settings().install.block_reboot, "which is what is kept");
+        app.act(Action::Toggle(Switch::BlockReboot), 0);
+        assert!(app.state.block_reboot);
     }
 
     #[test]

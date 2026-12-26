@@ -2,6 +2,15 @@
 
 use super::*;
 
+/// A manual patch of a slot's vendor_boot with Skyward, or how the last one
+/// ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VendorBootPatch {
+    Running(Slot),
+    Written(Slot),
+    Failed(Slot, String),
+}
+
 /// Something the recovery started without, as it could not be opened or
 /// read: the pages come up all the same, and the home page tells of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,12 +101,20 @@ pub struct State {
     /// A zip's install script runs only if the zip was signed with one of
     /// the phone's update keys.
     pub check_signature: bool,
+    /// An install script cannot restart or power off the phone while it runs.
+    pub block_reboot: bool,
     /// The phone keeps its recovery in a partition of each slot, which the
     /// install page then offers to keep Skyward in.
     pub recovery_partitions: bool,
-    /// Skyward goes back into the recovery partitions an install writes
-    /// over.
+    /// The phone keeps its recovery in the recovery fragment of each slot's
+    /// vendor_boot; the install page then also offers to keep Skyward in it.
+    pub vendor_boot_recovery: bool,
+    /// Skyward goes back into the recovery partitions or vendor_boot recovery
+    /// fragments an install writes over.
     pub keep_recovery: bool,
+    /// Manual patching of a slot's vendor_boot with Skyward, or how the last
+    /// one ended.
+    pub vendor_boot_patch: Option<VendorBootPatch>,
     /// How Skyward went back into the recovery partitions the install
     /// wrote over, where it did.
     pub reflash: Option<Reflash>,
@@ -259,9 +276,11 @@ pub struct State {
     /// Downloading the newest system's full package, or how that last
     /// ended.
     pub download: Option<DownloadJob>,
-    pub skyward_check: SkywardCheck,
     /// Updating Skyward, or how that last ended.
     pub skyward_job: Option<SkywardJob>,
+    /// The folder is open to choose an image for Skyward's own update rather
+    /// than a package to install.
+    pub skyward_pick: bool,
     /// How fast data went over the network joined in the last second.
     pub traffic: Traffic,
 }
@@ -301,8 +320,11 @@ impl Default for State {
             package_name: None,
             script_output: Vec::new(),
             check_signature: false,
+            block_reboot: true,
             recovery_partitions: false,
+            vendor_boot_recovery: false,
             keep_recovery: true,
+            vendor_boot_patch: None,
             reflash: None,
             mounts: Ok(Vec::new()),
             mount_failure: None,
@@ -369,8 +391,8 @@ impl Default for State {
             check: Check::Idle,
             have: Have::Nothing,
             download: None,
-            skyward_check: SkywardCheck::Idle,
             skyward_job: None,
+            skyward_pick: false,
             traffic: Traffic::default(),
         }
     }
@@ -507,14 +529,6 @@ impl State {
         self.download.as_ref().is_some_and(|d| d.outcome.is_none())
     }
 
-    /// Skyward's newest release, as GitHub told of it.
-    pub fn skyward_newest(&self) -> Option<&Newest> {
-        match &self.skyward_check {
-            SkywardCheck::Answered(n) => Some(n),
-            _ => None,
-        }
-    }
-
     /// Whether Skyward is being updated.
     pub fn updating_skyward(&self) -> bool {
         self.skyward_job.as_ref().is_some_and(|j| j.outcome.is_none())
@@ -540,11 +554,12 @@ impl State {
 
     /// Whether the phone has the page `screen`: the WLAN page where the
     /// recovery brings the phone's WLAN up, and updating Skyward where the
-    /// phone also keeps its recovery in a partition of each slot.
+    /// phone keeps its recovery in a partition of each slot or in the
+    /// recovery fragment of each slot's vendor_boot.
     pub fn offers(&self, screen: Screen) -> bool {
         match screen {
             Screen::Wlan => self.wlan.is_some(),
-            Screen::SkywardUpdate => self.wlan.is_some() && self.recovery_partitions,
+            Screen::SkywardUpdate => self.recovery_partitions || self.vendor_boot_recovery,
             Screen::Systems => self.dual_boot,
             _ => true,
         }

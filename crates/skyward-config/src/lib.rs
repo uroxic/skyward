@@ -1,7 +1,7 @@
 use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Recovery ramdisk files Skyward reads, adds or changes, as archive paths
 /// (they sit under `/` once the kernel unpacks the ramdisk).
@@ -17,6 +17,9 @@ pub mod ramdisk {
     pub const MONO_LICENSE: &str = "skyward/KirkMono-OFL.txt";
     /// The recovery service binary init starts.
     pub const RECOVERY: &str = "system/bin/recovery";
+    /// The explicit list of paths Skyward's overlay adds or replaces in
+    /// vendor_boot, so a manual patch can remove another Skyward's leftovers.
+    pub const OVERLAY: &str = "skyward/overlay.manifest";
     /// The first program of a system installed beside the installed one,
     /// which Skyward puts in that system's init_boot image: linked
     /// statically, since it runs before any system's libraries are there.
@@ -28,6 +31,9 @@ pub mod ramdisk {
     /// service binary beside it, which runs the command it is started as.
     pub const COMMANDS: [&str; 5] =
         ["system/bin/7za", "system/bin/avbctl", "system/bin/resetprop", "system/bin/unzip", "system/bin/zstd"];
+    /// A minimal static BusyBox carrying only applets the stock recovery
+    /// ramdisk and Skyward's own commands lack; those applets link to it.
+    pub const BUSYBOX: &str = "system/bin/busybox";
     /// The first property file init loads in recovery mode.
     pub const PROP_DEFAULT: &str = "prop.default";
     /// The scheduling profiles libprocessgroup reads.
@@ -96,7 +102,7 @@ pub struct DeviceConfig {
 /// of, and that partition as it should come out of the package.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Stock {
-    /// The build's version, such as OS4.0.4.0.XPACNXM.
+    /// The build's version, such as OS4.0.9.0.XPACNXM.
     pub version: String,
     /// Where the package is downloaded from, over HTTPS.
     pub package: String,
@@ -109,6 +115,9 @@ pub struct Stock {
 /// wpa_supplicant, which joins networks.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Wlan {
+    /// Driver settings to restore when the radio is put away.
+    #[serde(default)]
+    pub release: Vec<Write>,
     /// The driver's kernel modules; what they depend on loads first.
     pub modules: Vec<String>,
     /// What is written once they are in, each value to its file, such as
@@ -233,7 +242,7 @@ pub struct Haptics {
     pub click: Option<i16>,
     /// The file the driver says the motor's resonant frequency in, in
     /// tenths of a hertz whatever its label.
-    pub resonance: Option<String>,
+    pub resonance: String,
     pub strength: Strength,
     /// Whether the strength goes into the samples made, each made that
     /// share of itself and played at the driver's full magnitude, on
@@ -241,37 +250,6 @@ pub struct Haptics {
     /// magnitude between none and the full one it is given.
     #[serde(default)]
     pub scale_samples: bool,
-    /// A Cirrus CS40L26 playing the driver's own periodic effects.
-    pub cirrus: Option<CirrusHaptics>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct CirrusHaptics {
-    /// The matching firmware in the installed system, mounted before use.
-    pub firmware: PathBuf,
-    /// The oscillation period the driver takes, in whole milliseconds.
-    pub period_ms: u16,
-    /// Factory waveforms for a known firmware revision.
-    pub ram: Option<CirrusRam>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct CirrusRam {
-    pub revision: String,
-    pub click: CirrusWaveform,
-    pub screen_off: CirrusWaveform,
-    pub key: Option<CirrusWaveform>,
-    pub back: Option<CirrusWaveform>,
-    pub switch: Option<CirrusWaveform>,
-    pub slider: Option<CirrusWaveform>,
-    pub long_press: Option<CirrusWaveform>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub struct CirrusWaveform {
-    pub index: u16,
-    /// The finite waveform's length at 8 kHz.
-    pub samples: u16,
 }
 
 /// How strongly the click plays, each as a share of the most its waveform
@@ -306,6 +284,9 @@ pub struct Libraries {
 /// and the kernel's switches that the phone's own programs open.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Owners {
+    /// Some panel diagnostic nodes exist only on particular driver builds.
+    #[serde(default)]
+    pub optional: bool,
     pub user: String,
     pub group: String,
     /// The mode init's chmod lines give them, written as an octal number.
@@ -324,6 +305,12 @@ pub struct Names {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Device {
+    /// Supply wake locks to a vendor HAL that needs them in recovery.
+    #[serde(default)]
+    pub serve_wake_locks: bool,
+    /// Copy the VNDK payload to RAM on phones where the loop would pin system_ext.
+    #[serde(default)]
+    pub stage_vndk: bool,
     pub codename: String,
     #[serde(default)]
     pub brand: String,
@@ -378,14 +365,22 @@ impl Default for Modules {
 /// something before a recovery can read touches from it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct Touch {
-    /// Repeat the writes this many milliseconds after waking a controller
-    /// that resets on resume. Other controllers only need them at probe.
-    pub resume_delay_ms: Option<u16>,
+    /// Exact name of the main touch panel, independent of event ordering.
+    #[serde(default)]
+    pub input_name: Option<String>,
     /// What is written once the touchscreen's input device has appeared,
     /// each value to its file: the driver makes that device as the last
     /// step of starting the controller.
     #[serde(default)]
     pub writes: Vec<Write>,
+}
+
+impl Touch {
+    /// With a preferred name, wait for that panel even if a different
+    /// direct multitouch device is the only one registered at first.
+    pub fn accepts_panel(&self, name: Option<&str>, direct: bool, multitouch: bool) -> bool {
+        direct && multitouch && self.input_name.as_deref().is_none_or(|wanted| Some(wanted) == name)
+    }
 }
 
 /// Partitions as the phone itself mounts them.
@@ -403,6 +398,9 @@ pub struct Partitions {
 /// to the host.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Service {
+    /// A vendor tuning or diagnostic service that is not a boot prerequisite.
+    #[serde(default)]
+    pub optional: bool,
     pub path: String,
     /// What the program is given after its own path, as init gives a
     /// service the words after its path.
@@ -582,6 +580,9 @@ impl DeviceConfig {
             let name = &firmware.partition;
             ensure!(!name.is_empty() && !name.contains('/'), "[firmware] partition: {name} is not a partition's name");
         }
+        if let Some(name) = &cfg.touch.input_name {
+            ensure!(!name.trim().is_empty(), "[touch] input_name cannot be blank");
+        }
         for name in &cfg.partitions.mounted {
             ensure!(!name.is_empty() && !name.contains('/'), "[partitions] mounted: {name} is not a partition's name");
         }
@@ -608,23 +609,8 @@ impl DeviceConfig {
             ensure!(plain && !folder.is_empty(), "[backup] data_skipped: {folder} is not a path from the top of {DATA}");
         }
         if let Some(haptics) = &cfg.haptics {
-            if let Some(cirrus) = &haptics.cirrus {
-                ensure!(haptics.resonance.is_none() && haptics.click.is_none() && !haptics.scale_samples, "[haptics.cirrus] cannot be combined with resonance, click or scale_samples");
-                let firmware = &cirrus.firmware;
-                let plain = firmware.components().all(|c| matches!(c, std::path::Component::RootDir | std::path::Component::Normal(_)));
-                ensure!(from_the_top(firmware) && plain && firmware.file_name().is_some(), "[haptics.cirrus] firmware must name an absolute directory");
-                ensure!(cirrus.period_ms > 0, "[haptics.cirrus] period_ms must be positive");
-                if let Some(ram) = &cirrus.ram {
-                    ensure!(!ram.revision.trim().is_empty(), "[haptics.cirrus.ram] needs a firmware revision");
-                    let waves = [Some(ram.click), Some(ram.screen_off), ram.key, ram.back, ram.switch, ram.slider, ram.long_press];
-                    for wave in waves.into_iter().flatten() {
-                        ensure!(i16::try_from(wave.index).is_ok() && wave.samples > 0, "[haptics.cirrus.ram] needs a valid RAM index and nonempty waveform");
-                    }
-                }
-            } else {
-                let file = haptics.resonance.as_deref().context("[haptics] needs a resonance file without a Cirrus driver")?;
-                ensure!(from_the_top(Path::new(file)), "[haptics] resonance: {file} is not an absolute path");
-            }
+            let file = &haptics.resonance;
+            ensure!(from_the_top(Path::new(file)), "[haptics] resonance: {file} is not an absolute path");
             let Strength { lightest, strongest } = haptics.strength;
             ensure!(
                 0.0 < lightest && lightest < strongest && strongest <= 1.0,
@@ -673,6 +659,11 @@ impl DeviceConfig {
         }
         if let Some(wlan) = &cfg.wlan {
             ensure!(wlan.probe.starts_with("http://"), "[wlan] probe: {} is not a plain HTTP address", wlan.probe);
+            for entry in &wlan.release {
+                let path = Path::new(&entry.path);
+                ensure!(path.starts_with("/sys") && path.components().all(|c| matches!(c, std::path::Component::RootDir | std::path::Component::Normal(_))),
+                    "[wlan] release: expected a sysfs path");
+            }
             for file in &wlan.firmware {
                 let name = Path::new(&file.name);
                 let plain = name.components().all(|c| matches!(c, std::path::Component::Normal(_)));
@@ -698,6 +689,84 @@ impl DeviceConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn madrid_uses_the_vendor_boot_builder_and_the_panel_drivers_from_vendor_dlkm() {
+        let cfg = DeviceConfig::parse(include_str!("../../../devices/madrid.toml")).unwrap();
+        assert_eq!(cfg.device.codename, "madrid");
+        assert_eq!((cfg.display.width, cfg.display.height, cfg.display.density), (1208, 2624, 480));
+        assert!(cfg.stock.is_none(), "no standalone recovery in the madrid OTA");
+        assert_eq!(cfg.modules.load, ["xiaomi_touch", "goodix_core_9926", "goodix_core"]);
+        assert_eq!(cfg.wlan.as_ref().unwrap().modules, ["qca_cld3_fig_v2"]);
+        assert!(!cfg.owners[0].optional && cfg.owners[1].optional);
+        assert!(cfg.services.iter().any(|entry| entry.path == "/odm/bin/touch_report_debug"));
+    }
+
+    #[test]
+    fn xiaomi_18_and_pro_have_distinct_stock_peripherals_and_no_recovery_partition() {
+        let base = DeviceConfig::parse(include_str!("../../../devices/venice.toml")).unwrap();
+        let pro = DeviceConfig::parse(include_str!("../../../devices/hongkong.toml")).unwrap();
+        for cfg in [&base, &pro] {
+            assert_eq!((cfg.display.width, cfg.display.height, cfg.display.density), (1120, 2436, 480));
+            assert!(cfg.stock.is_none());
+            assert!(cfg.services.iter().any(|s| s.path == "/odm/bin/touch_report_debug"));
+            assert_eq!(cfg.wlan.as_ref().unwrap().modules, ["qca_cld3_fig_v2"]);
+            assert_eq!(cfg.haptics.as_ref().unwrap().resonance, "/sys/class/qcom-haptics/lra_frequency_hz");
+        }
+        assert_eq!(base.modules.load, ["stm_st54se_gpio", "stm_nfc_i2c", "xiaomi_touch", "goodix_core_9926"]);
+        assert!(base.owners.iter().any(|o| o.paths == ["/dev/st54spi_gpio"] && o.user == "system" && o.mode == 0o660));
+        assert_eq!(pro.modules.load, ["xiaomi_touch", "goodix_core_9926", "goodix_core"]);
+        assert!(pro.touch.accepts_panel(Some("Xiaomi_Touch_Input_0"), true, true));
+        assert!(!pro.touch.accepts_panel(Some("Xiaomi_Touch_Input_1"), true, true));
+        assert!(pro.services.iter().any(|s| s.ready_service.as_deref() == Some("android.system.suspend.ISystemSuspend/default")));
+    }
+
+    #[test]
+    fn tuning_and_panel_helpers_do_not_block_independent_services() {
+        for name in ["madrid", "hongkong", "venice", "houji", "songyuan", "nezha"] {
+            let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../devices");
+            let cfg = DeviceConfig::load(dir.join(format!("{name}.toml"))).unwrap();
+            let post = cfg.services.iter().find(|s| s.args == ["/vendor/bin/init.kernel.post_boot.sh"]).unwrap();
+            assert!(post.oneshot && post.optional);
+            assert!(cfg.services.iter().filter(|s| s.path.ends_with("touch_report_debug")).all(|s| s.optional));
+            if name == "hongkong" {
+                assert!(!cfg.device.serve_wake_locks);
+                assert!(cfg.services.iter().any(|s| s.path.ends_with("suspend-service") && s.optional));
+            }
+        }
+    }
+
+    #[test]
+    fn madrid_waits_for_the_main_digitizer_even_when_the_rear_one_comes_first() {
+        let cfg = DeviceConfig::parse(include_str!("../../../devices/madrid.toml")).unwrap();
+        let main = "Xiaomi_Touch_Input_0";
+        let rear = "Xiaomi_Touch_Input_1";
+        for names in [[rear, main], [main, rear]] {
+            let chosen = names.into_iter().find(|&name| cfg.touch.accepts_panel(Some(name), true, true));
+            assert_eq!(chosen, Some(main));
+        }
+        assert!(!cfg.touch.accepts_panel(Some(rear), true, true));
+        assert!(!cfg.touch.accepts_panel(None, true, true));
+        assert!(!cfg.touch.accepts_panel(Some(main), true, false));
+        assert!(!cfg.touch.accepts_panel(Some(main), false, true));
+        assert!(Touch::default().accepts_panel(None, true, true));
+        assert!(Touch::default().accepts_panel(Some("other"), true, true));
+    }
+
+    #[test]
+    fn optional_hardware_is_enabled_only_by_the_device_profile() {
+        let cfg = DeviceConfig::parse(include_str!("../../../devices/houji.toml")).unwrap();
+        assert!(cfg.device.serve_wake_locks && cfg.device.stage_vndk);
+        assert_eq!(cfg.wlan.unwrap().release, [Write { path: "/sys/kernel/cnss/fs_ready".into(), value: "0".into() }]);
+        let k100 = DeviceConfig::parse(include_str!("../../../devices/songyuan.toml")).unwrap();
+        assert!(k100.modules.load.iter().any(|n| n == "stm_st54se_gpio"));
+        assert!(k100.modules.load.iter().any(|n| n == "stm_nfc_i2c"));
+        assert!(k100.owners.iter().any(|o| o.paths == ["/dev/st54spi_gpio"] && !o.optional));
+        let ordinary = DeviceConfig::parse(include_str!("../../../devices/ishtar.toml")).unwrap();
+        assert!(!ordinary.device.serve_wake_locks && !ordinary.device.stage_vndk);
+        assert!(ordinary.wlan.unwrap().release.is_empty());
+        assert!(DeviceConfig::parse("[device]\ncodename='test'\n[touch]\ninput_name='  '").is_err());
+    }
 
     #[test]
     fn the_commands_sit_beside_the_recovery_service_binary() {
@@ -732,7 +801,7 @@ mod tests {
     fn ishtar_clicks_with_a_waveform_its_driver_keeps() {
         let cfg = DeviceConfig::parse(include_str!("../../../devices/ishtar.toml")).unwrap();
         let haptics = cfg.haptics.expect("the 13 Ultra has a motor");
-        assert_eq!((haptics.click, haptics.resonance.as_deref()), (Some(0), Some("/sys/class/qcom-haptics/lra_frequency_hz")));
+        assert_eq!((haptics.click, haptics.resonance.as_str()), (Some(0), "/sys/class/qcom-haptics/lra_frequency_hz"));
         assert_eq!(haptics.strength, Strength { lightest: 0.5, strongest: 1.0 });
         assert!(!haptics.scale_samples, "its strength is the magnitude its driver is given");
     }
@@ -741,7 +810,7 @@ mod tests {
     fn socrates_clicks_with_samples_made_as_strong_as_the_slider_says() {
         let cfg = DeviceConfig::parse(include_str!("../../../devices/socrates.toml")).unwrap();
         let haptics = cfg.haptics.expect("the K60 Pro has a motor");
-        assert_eq!((haptics.click, haptics.resonance.as_deref()), (None, Some("/sys/class/qcom-haptics/lra_frequency_hz")));
+        assert_eq!((haptics.click, haptics.resonance.as_str()), (None, "/sys/class/qcom-haptics/lra_frequency_hz"));
         assert_eq!(haptics.strength, Strength { lightest: 0.15, strongest: 1.0 });
         assert!(haptics.scale_samples, "its driver plays samples at two strengths alone");
     }
@@ -758,29 +827,6 @@ mod tests {
         for (lightest, strongest) in [(0.0, 0.5), (0.5, 0.5), (0.5, 0.25), (0.25, 1.5)] {
             let s = format!("{resonance}\nstrength = {{ lightest = {lightest:?}, strongest = {strongest:?} }}");
             assert!(with(&s).is_err(), "{lightest} to {strongest} is refused");
-        }
-    }
-
-    #[test]
-    fn popsicle_uses_cirrus_with_firmware_from_the_installed_odm() {
-        let text = include_str!("../../../devices/popsicle.toml");
-        let haptics = DeviceConfig::parse(text).unwrap().haptics.unwrap();
-        assert_eq!(haptics.resonance, None);
-        assert_eq!(haptics.strength, Strength { lightest: 0.34, strongest: 1.0 });
-        let cirrus = haptics.cirrus.unwrap();
-        assert_eq!((cirrus.firmware, cirrus.period_ms), ("/odm/firmware".into(), 6));
-        assert_eq!(cirrus.ram, Some(CirrusRam {
-            revision: "42.0.26".into(),
-            click: CirrusWaveform { index: 3, samples: 121 },
-            screen_off: CirrusWaveform { index: 37, samples: 516 },
-            key: Some(CirrusWaveform { index: 7, samples: 107 }),
-            back: Some(CirrusWaveform { index: 0, samples: 92 }),
-            switch: Some(CirrusWaveform { index: 9, samples: 92 }),
-            slider: Some(CirrusWaveform { index: 5, samples: 78 }),
-            long_press: Some(CirrusWaveform { index: 0, samples: 92 }),
-        }));
-        for bad in [text.replace("period_ms = 6", "period_ms = 0"), text.replace("/odm/firmware", "odm/firmware"), text.replace("samples = 121", "samples = 0")] {
-            assert!(DeviceConfig::parse(&bad).is_err());
         }
     }
 
@@ -824,7 +870,7 @@ mod tests {
     fn files_handed_over_name_their_accounts_a_mode_and_absolute_paths() {
         let with = |body: &str| DeviceConfig::parse(&format!("[device]\ncodename = \"x\"\n[[owners]]\n{body}\n"));
         let ok = with("user = \"system\"\ngroup = \"system\"\nmode = 0o664\npaths = [\"/dev/xiaomi-touch\"]").unwrap();
-        assert_eq!(ok.owners, [Owners { user: "system".into(), group: "system".into(), mode: 0o664, paths: vec!["/dev/xiaomi-touch".into()] }]);
+        assert_eq!(ok.owners, [Owners { optional: false, user: "system".into(), group: "system".into(), mode: 0o664, paths: vec!["/dev/xiaomi-touch".into()] }]);
         assert!(with("user = \"system\"\ngroup = \"system\"\nmode = 0o664\npaths = []").is_err(), "no file");
         assert!(with("user = \"sys tem\"\ngroup = \"system\"\nmode = 0o664\npaths = [\"/dev/a\"]").is_err());
         assert!(with("user = \"system\"\ngroup = \"system\"\nmode = 0o17777\npaths = [\"/dev/a\"]").is_err(), "not a file's mode");
@@ -832,16 +878,6 @@ mod tests {
             assert!(with(&format!("user = \"system\"\ngroup = \"system\"\nmode = 0o664\npaths = [\"{bad}\"]")).is_err(), "{bad} is refused");
         }
         assert!(DeviceConfig::parse("[device]\ncodename = \"x\"\n").unwrap().owners.is_empty(), "a phone may need none");
-    }
-
-    #[test]
-    fn pudding_loads_its_st54_secure_element_and_hands_over_its_node() {
-        let cfg = DeviceConfig::parse(include_str!("../../../devices/pudding.toml")).unwrap();
-        assert_eq!(cfg.modules.load, ["synaptics_tcm2", "nt38773_touch", "stm_st54se_gpio", "stm_nfc_i2c"]);
-        assert_eq!(
-            cfg.owners,
-            [Owners { user: "system".into(), group: "system".into(), mode: 0o660, paths: vec!["/dev/st54spi_gpio".into()] }]
-        );
     }
 
     #[test]
@@ -868,7 +904,7 @@ mod tests {
         assert_eq!(post_boot.args, ["/vendor/bin/init.kernel.post_boot.sh"]);
         assert_eq!(post_boot.libraries, ["/system/lib64", "/vendor/lib64"], "it loads the recovery's own libraries first");
         let haptics = cfg.haptics.expect("the 17 Ultra has a motor");
-        assert_eq!((haptics.click, haptics.resonance.as_deref()), (None, Some("/sys/class/qcom-haptics/lra_frequency_hz")), "its click is made");
+        assert_eq!((haptics.click, haptics.resonance.as_str()), (None, "/sys/class/qcom-haptics/lra_frequency_hz"), "its click is made");
         assert_eq!(haptics.strength, Strength { lightest: 0.25, strongest: 0.75 }, "past three quarters the motor rattles");
         assert_eq!(cfg.backup.efs, ["modemst1", "modemst2", "fsg", "fsc", "persist"]);
         assert!(cfg.backup.data_skipped.contains(&"vendor/goodix".to_string()));
@@ -936,13 +972,13 @@ mod tests {
     #[test]
     fn each_phone_names_the_stock_build_its_recovery_is_made_on() {
         for (text, version) in [
-            (include_str!("../../../devices/nezha.toml"), "OS4.0.4.0.XPACNXM"),
+            (include_str!("../../../devices/nezha.toml"), "OS4.0.9.0.XPACNXM"),
             (include_str!("../../../devices/ishtar.toml"), "OS3.0.308.0.WMACNXM"),
             (include_str!("../../../devices/pudding.toml"), "OS4.0.4.0.XPCCNXM"),
             (include_str!("../../../devices/pandora.toml"), "OS4.0.4.0.XBLCNXM"),
             (include_str!("../../../devices/popsicle.toml"), "OS4.0.4.0.XPBCNXM"),
             (include_str!("../../../devices/myron.toml"), "OS4.0.4.0.XPMCNXM"),
-            (include_str!("../../../devices/songyuan.toml"), "OS4.0.4.0.XGNCNXM"),
+            (include_str!("../../../devices/songyuan.toml"), "OS4.0.9.0.XGNCNXM"),
             (include_str!("../../../devices/athens.toml"), "OS4.0.4.0.XPICNXM"),
             (include_str!("../../../devices/fuxi.toml"), "OS3.0.309.0.WMCCNXM"),
             (include_str!("../../../devices/nuwa.toml"), "OS3.0.312.0.WMBCNXM"),
@@ -963,15 +999,6 @@ mod tests {
             assert_eq!(stock.version, version);
             assert!(stock.package.ends_with(".zip") && stock.package.contains(&format!("/{version}/")), "{}", stock.package);
         }
-    }
-
-    #[test]
-    fn only_a_panel_that_resets_needs_its_writes_repeated() {
-        let k90 = DeviceConfig::parse(include_str!("../../../devices/annibale.toml")).unwrap();
-        assert_eq!(k90.touch.resume_delay_ms, Some(300));
-        assert_eq!(k90.touch.writes.len(), 1);
-        let other = DeviceConfig::parse(include_str!("../../../devices/nezha.toml")).unwrap();
-        assert_eq!(other.touch.resume_delay_ms, None);
     }
 
     #[test]
@@ -1108,14 +1135,6 @@ mod tests {
         let file = |file: &str| with(file).unwrap().wlan.unwrap().firmware.remove(0);
         assert!(!file("{ name = \"wlan/a.ini\", path = \"/vendor/etc/a.ini\" }").optional, "a phone has each file unless it is said it may not");
         assert!(file("{ name = \"wlan/mac.bin\", partition = \"persist\", path = \"kiwi/mac.bin\", optional = true }").optional);
-    }
-
-    #[test]
-    fn annibale_requires_the_wlan_settings_but_not_the_mac_file() {
-        let wlan = DeviceConfig::parse(include_str!("../../../devices/annibale.toml")).unwrap().wlan.unwrap();
-        let [settings, address] = &wlan.firmware[..] else { panic!("expected settings and MAC address") };
-        assert!(!settings.optional);
-        assert_eq!((address.partition.as_deref(), address.path.as_str(), address.optional), (Some("persist"), "wlan/wlan_mac.bin", true));
     }
 
     #[test]

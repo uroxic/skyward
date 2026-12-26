@@ -27,6 +27,8 @@ pub enum Switch {
     /// Run a zip's install script only if the zip was signed with one of
     /// the phone's update keys.
     Signature,
+    /// Refuse restart and power-off commands an install script runs.
+    BlockReboot,
     /// Write Skyward back into the recovery partitions an install writes
     /// over.
     KeepRecovery,
@@ -367,6 +369,22 @@ impl State {
 }
 
 impl App {
+    /// How patching a slot's vendor_boot with Skyward went: `Ok(())` when
+    /// it was written, whether or not it held Skyward before.
+    pub fn vendor_boot_patched(&mut self, slot: Slot, result: Result<(), String>, now: u64) {
+        let l = self.state.lang;
+        let letter = slot.letter();
+        self.state.vendor_boot_patch = Some(match &result {
+            Ok(()) => VendorBootPatch::Written(slot),
+            Err(why) => VendorBootPatch::Failed(slot, why.clone()),
+        });
+        self.refresh();
+        match result {
+            Ok(()) => self.say(&texts::settings::vendor_boot_patch_done(l, letter), now),
+            Err(why) => self.report(&texts::settings::vendor_boot_patch_failed(l, &why), now),
+        }
+    }
+
     /// Which of the logs that are not always there the phone has now, as
     /// [`Effect::ReadLogSources`] found.
     pub fn set_log_sources(&mut self, sources: LogSources) {
@@ -462,22 +480,6 @@ mod tests {
     }
 
     #[test]
-    fn detailed_switch_feedback_respects_the_vibration_setting() {
-        let (f, i) = (fonts(), info());
-        let mut app = App::new(Screen::Settings, W, H, PPD);
-        app.enable_detailed_haptics();
-        assert!(tap_at(&mut app, &f, &i, Action::Toggle(Switch::Vibrate), 500).is_empty());
-        let action = Action::Toggle(Switch::FileTransfer);
-        let (_, y) = spot(&mut app, &f, &i, action);
-        if y > H as f32 * 0.9 {
-            scroll_to(&mut app, &f, y - H as f32 * 0.8, 600);
-        }
-        assert_eq!(tap_at(&mut app, &f, &i, action, 2000), [Effect::FileTransfer(false)]);
-        assert_eq!(app.activate(Action::Toggle(Switch::Vibrate), 2500), [Effect::HapticScene(HapticScene::Switch)]);
-        assert_eq!(tap_at(&mut app, &f, &i, action, 3000), [Effect::HapticScene(HapticScene::Switch), Effect::FileTransfer(true)]);
-    }
-
-    #[test]
     fn the_adb_switch_has_the_runtime_follow_it_and_leaves_file_transfer_alone() {
         let (f, i) = (fonts(), info());
         let mut app = App::new(Screen::Settings, W, H, PPD);
@@ -529,6 +531,25 @@ mod tests {
     }
 
     #[test]
+    fn manual_vendor_boot_patch_runs_and_reports_its_result() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::Settings, W, H, PPD);
+        app.state.vendor_boot_recovery = true;
+        app.refresh();
+        assert!(app.frame(&f, &i).hits.iter().any(|h| h.action == Action::PatchVendorBoot(Slot::A)));
+        assert!(app.frame(&f, &i).hits.iter().any(|h| h.action == Action::PatchVendorBoot(Slot::B)));
+        assert_eq!(app.act(Action::PatchVendorBoot(Slot::A), 0), vec![Effect::PatchVendorBoot(Slot::A)]);
+        assert_eq!(app.state.vendor_boot_patch, Some(VendorBootPatch::Running(Slot::A)));
+        assert!(app.act(Action::PatchVendorBoot(Slot::B), 0).is_empty(), "busy while patching");
+        app.vendor_boot_patched(Slot::A, Ok(()), 1000);
+        assert_eq!(app.state.vendor_boot_patch, Some(VendorBootPatch::Written(Slot::A)));
+        app.vendor_boot_patched(Slot::B, Ok(()), 2000);
+        assert_eq!(app.state.vendor_boot_patch, Some(VendorBootPatch::Written(Slot::B)));
+        app.vendor_boot_patched(Slot::A, Err("bad layout".into()), 3000);
+        assert_eq!(app.state.vendor_boot_patch, Some(VendorBootPatch::Failed(Slot::A, "bad layout".into())));
+    }
+
+    #[test]
     fn theme_previews_switch_the_theme() {
         let (f, i) = (fonts(), info());
         let mut app = App::new(Screen::Settings, W, H, PPD);
@@ -576,23 +597,6 @@ mod tests {
         app.touch(Touch::Down(0, track.x, y), &f, 0);
         assert!(app.touch(Touch::Up(0), &f, 0).is_empty(), "with touch vibration off, the motor stays still");
         assert_eq!(app.state.vibration, 0.0, "the strength still moves, down to the slider's left end");
-    }
-
-    #[test]
-    fn detailed_slider_feedback_limits_drag_pulses_and_previews_the_final_detent() {
-        let (f, i) = (fonts(), info());
-        let mut app = App::new(Screen::Settings, W, H, PPD);
-        app.enable_detailed_haptics();
-        let track = app.frame(&f, &i).hits.iter().find(|h| h.action == Action::Slider(Slider::Vibration)).unwrap().rect;
-        let y = track.centre().1 - app.top().1;
-        let x = |position| track.x + track.h / 2.0 + (track.w - track.h) * position;
-        let cue = [Effect::HapticScene(HapticScene::Slider)];
-        assert_eq!(app.touch(Touch::Down(0, x(0.2), y), &f, 100), cue);
-        assert!(app.touch(Touch::Move(0, x(0.5), y), &f, 120).is_empty());
-        assert_eq!(app.touch(Touch::Move(0, x(0.8), y), &f, 200), cue);
-        assert!(app.touch(Touch::Move(0, x(1.0), y), &f, 230).is_empty());
-        assert_eq!(app.touch(Touch::Up(0), &f, 240), cue);
-        assert_eq!(app.state.vibration, 1.0);
     }
 
     #[test]

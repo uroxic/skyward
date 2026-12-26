@@ -2,7 +2,8 @@ use crate::app::{
     Action, BackupAt, BackupEnd, BackupField, BackupJob, Check, ClashChoice, Confirm, Damage, Data, Dock, DownloadEnd, EraseStop, Field, FileKind,
     FileOp, FileTask, Fold, Folder, Frame, FsAction, FsChoice, FsRow, Have, HeroArt, Hit, Install, JobEnd, Keep, Keys, LeftOut, LeftOutWhy, Log,
     Menu, Missing, Part, Pick, Place, Region, Rows,
-    Screen, SkywardCheck, SkywardEnd, SkywardJob, SkywardStage, Slider, Source, State, Switch, SystemsWork, Target, UsbDrive, UsbLink, Wipe,
+    Screen, SkywardEnd, SkywardJob, SkywardStage, Slider, Source, State, Switch, SystemsWork, Target, UsbDrive, UsbLink,
+    VendorBootPatch, Wipe,
     ADDABLE, BACKUP_PARTS, DATA_PART, DATA_PARTITION, DOWNLOADS, FASTBOOT_CHOICES, LOGS, MEDIA_PART, SCREEN_OFF, TARGETS, TIME_ZONES, UTC, WIPES, installs, listed, slider_place, starting,
 };
 use crate::canvas::Canvas;
@@ -400,7 +401,32 @@ pub fn settings(cx: &Ctx) -> Frame {
     y = widgets::section(&mut c, t, f, y, l.pick(texts::settings::DEBUGGING));
     let debug = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::page::TERMINAL)).icon(SLATE, Icon::Terminal)]);
     out.extend(hits(&debug.rows, &[Action::Open(Screen::Terminal)]));
-    y = widgets::section(&mut c, t, f, debug.bottom, l.pick(texts::settings::ABOUT));
+    let mut y = debug.bottom;
+    if s.vendor_boot_recovery {
+        y = widgets::section(&mut c, t, f, y, l.pick(texts::settings::VENDOR_BOOT));
+        let status = |slot: Slot| -> Option<&'static str> {
+            match &s.vendor_boot_patch {
+                Some(VendorBootPatch::Running(at)) if *at == slot => Some(l.pick(texts::settings::VENDOR_BOOT_PATCHING)),
+                Some(VendorBootPatch::Written(at)) if *at == slot => Some(l.pick(texts::settings::VENDOR_BOOT_PATCHED)),
+                Some(VendorBootPatch::Failed(at, _)) if *at == slot => Some(l.pick(texts::settings::VENDOR_BOOT_FAILED)),
+                _ => None,
+            }
+        };
+        let row_a = Row::new(l.pick(texts::settings::PATCH_VENDOR_BOOT_A)).icon(BLUE, Icon::Layers);
+        let row_a = match status(Slot::A) {
+            Some(text) => row_a.subtitle(text),
+            None => row_a,
+        };
+        let row_b = Row::new(l.pick(texts::settings::PATCH_VENDOR_BOOT_B)).icon(BLUE, Icon::Layers);
+        let row_b = match status(Slot::B) {
+            Some(text) => row_b.subtitle(text),
+            None => row_b,
+        };
+        let patch = widgets::list(&mut c, t, f, y, &[row_a, row_b]);
+        out.extend(hits(&patch.rows, &[Action::PatchVendorBoot(Slot::A), Action::PatchVendorBoot(Slot::B)]));
+        y = widgets::footnote(&mut c, t, f, patch.bottom, l.pick(texts::settings::PATCH_VENDOR_BOOT_NOTE));
+    }
+    y = widgets::section(&mut c, t, f, y, l.pick(texts::settings::ABOUT));
     let mut rows = vec![Row::new(l.pick(texts::page::ABOUT)).trail(Trail::Value(VERSION))];
     let mut opens = vec![Action::Open(Screen::About)];
     if s.offers(Screen::SkywardUpdate) {
@@ -423,9 +449,8 @@ fn skyward_value(cx: &Ctx) -> Option<&'static str> {
     if s.updating_skyward() {
         return Some(l.pick(texts::skyward_update::UPDATING));
     }
-    match (s.skyward_newest(), &s.skyward_job) {
-        (_, Some(SkywardJob { outcome: Some(SkywardEnd::Updated(_)), .. })) => Some(l.pick(texts::skyward_update::UPDATED)),
-        (Some(n), _) if n.newer && n.build.is_some() => Some(l.pick(texts::update::NEW_VERSION)),
+    match &s.skyward_job {
+        Some(SkywardJob { outcome: Some(SkywardEnd::Updated(_)), .. }) => Some(l.pick(texts::skyward_update::UPDATED)),
         _ => None,
     }
 }
@@ -923,8 +948,12 @@ pub fn install(cx: &Ctx) -> Frame {
     let check = Row::new(l.pick(texts::install::VERIFY_SIGNATURES)).trail(Trail::Switch(cx.state.check_signature));
     let signature = widgets::list(&mut c, t, f, y, &[check]);
     out.extend(hits(&signature.rows, &[Action::Toggle(Switch::Signature)]));
-    let mut y = widgets::footnote(&mut c, t, f, signature.bottom, l.pick(texts::install::VERIFY_SIGNATURES_NOTE));
-    if cx.state.recovery_partitions {
+    let y = widgets::footnote(&mut c, t, f, signature.bottom, l.pick(texts::install::VERIFY_SIGNATURES_NOTE));
+    let block = Row::new(l.pick(texts::install::BLOCK_REBOOT)).trail(Trail::Switch(cx.state.block_reboot));
+    let blocked = widgets::list(&mut c, t, f, y + t.m.card_gap, &[block]);
+    out.extend(hits(&blocked.rows, &[Action::Toggle(Switch::BlockReboot)]));
+    let mut y = widgets::footnote(&mut c, t, f, blocked.bottom, l.pick(texts::install::BLOCK_REBOOT_NOTE));
+    if cx.state.recovery_partitions || cx.state.vendor_boot_recovery {
         let row = Row::new(l.pick(texts::install::FLASH_SKYWARD_AGAIN)).trail(Trail::Switch(cx.state.keep_recovery));
         let options = widgets::list(&mut c, t, f, y + t.m.card_gap, &[row]);
         out.extend(hits(&options.rows, &[Action::Toggle(Switch::KeepRecovery)]));
@@ -2765,8 +2794,8 @@ fn waiting(l: Lang, progress: Option<Progress>) -> (&'static str, String, Option
     }
 }
 
-/// Skyward's own update: the build running now; Skyward's newest release
-/// on GitHub, and updating to it; then what to note before updating.
+/// Skyward's own update: the build running now, choosing an image file to
+/// update from, and following the write.
 pub fn skyward_update(cx: &Ctx) -> Frame {
     let (t, f, l) = (cx.t, cx.f, cx.state.lang);
     let mut c = long_page(cx);
@@ -2774,74 +2803,41 @@ pub fn skyward_update(cx: &Ctx) -> Frame {
     let mut out = Vec::new();
     let y = widgets::section_first(&mut c, t, f, top, l.pick(texts::common::THIS_PHONE));
     let y = widgets::info_card(&mut c, t, f, y, &[(l.pick(texts::update::CURRENT_VERSION), VERSION.to_string())]);
-    let y = widgets::section(&mut c, t, f, y, l.pick(texts::update::ONLINE));
-    let y = skyward_online(&mut c, cx, y, &mut out);
-    let points = [l.pick(texts::skyward_update::FROM_GITHUB), l.pick(texts::skyward_update::BOTH_SLOTS), l.pick(texts::skyward_update::REBOOT_TO_USE)];
+    let y = widgets::section(&mut c, t, f, y, l.pick(texts::skyward_update::LOCAL));
+    let y = skyward_local(&mut c, cx, y, &mut out);
+    let points = [l.pick(texts::skyward_update::LOCAL_NOTE), l.pick(texts::skyward_update::BOTH_SLOTS), l.pick(texts::skyward_update::REBOOT_TO_USE)];
     let y = widgets::notes(&mut c, t, f, y + t.m.card_gap, l.pick(texts::common::NOTES), &points);
     Frame::new(t, fit(c, t, y), out, l.pick(texts::page::SKYWARD_UPDATE), top)
 }
 
-/// Asking GitHub for Skyward's newest release, then updating to it: its
-/// build for the phone downloaded and written into the recovery partitions,
-/// how far that has come, and how it ended.
-fn skyward_online(c: &mut Canvas, cx: &Ctx, y: f32, out: &mut Vec<Hit>) -> f32 {
+/// Choosing an image file to update Skyward from, how far the write has
+/// come, and how it ended.
+fn skyward_local(c: &mut Canvas, cx: &Ctx, y: f32, out: &mut Vec<Hit>) -> f32 {
     let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
     let gap = t.m.card_gap;
-    let newest = match &s.skyward_check {
-        SkywardCheck::Asking => return widgets::list(c, t, f, y, &[Row::new(l.pick(texts::update::CHECKING)).trail(Trail::None)]).bottom,
-        SkywardCheck::Answered(n) => n,
-        other => {
-            let mut row = Row::new(l.pick(texts::update::CHECK));
-            if !s.online() {
-                row = row.subtitle(l.pick(texts::update::WLAN_FIRST));
-            }
-            let check = widgets::list(c, t, f, y, &[row]);
-            out.extend(hits(&check.rows, &[Action::CheckSkyward]));
-            return match other {
-                SkywardCheck::Failed(why) => widgets::footnote(c, t, f, check.bottom, &fmt::unanswered(l, why)),
-                _ => check.bottom,
-            };
-        }
-    };
-    let version = &newest.version;
-    let (title, detail) = match (newest.newer, &newest.build) {
-        (true, Some(build)) => (texts::update::new_version_named(l, version), texts::skyward_update::package(l, fmt::file_size(build.size))),
-        (true, None) => (texts::update::new_version_named(l, version), l.pick(texts::skyward_update::NO_PACKAGE).to_string()),
-        (false, _) => (l.pick(texts::update::UP_TO_DATE).to_string(), texts::skyward_update::newest_is(l, version)),
-    };
-    let y = widgets::list(c, t, f, y, &[Row::new(&title).icon(GREEN, Icon::Install).subtitle(&detail).trail(Trail::None)]).bottom;
-    if !newest.newer || newest.build.is_none() {
-        return y;
-    }
     match &s.skyward_job {
         Some(job) if job.outcome.is_none() => {
             let (heading, detail, share) = match job.stage {
-                None if job.waiting => waiting(l, None),
-                Some(SkywardStage::Download(p)) if job.waiting => waiting(l, Some(p)),
                 None => (l.pick(texts::installing::GETTING_READY), String::new(), None),
-                Some(SkywardStage::Download(p)) => downloaded(l, p, job.rate),
                 Some(SkywardStage::Write { done, total }) => {
                     let part = share(done, total);
                     (l.pick(texts::skyward_update::WRITING), texts::common::share_done(l, percent(part)), Some(part))
                 }
             };
-            let y = widgets::progress_card(c, t, f, y + gap, heading, &detail, share);
+            let y = widgets::progress_card(c, t, f, y, heading, &detail, share);
             if matches!(job.stage, Some(SkywardStage::Write { .. })) {
-                return widgets::footnote(c, t, f, y, l.pick(texts::skyward_update::KEEP_POWER));
+                widgets::footnote(c, t, f, y, l.pick(texts::skyward_update::KEEP_POWER))
+            } else {
+                y
             }
-            let stop = widgets::list(c, t, f, y + gap, &[Row::new(l.pick(if job.stopping { texts::common::STOPPING } else { texts::common::STOP })).trail(Trail::None)]);
-            if !job.stopping {
-                out.extend(hits(&stop.rows, &[Action::StopSkywardUpdate]));
-            }
-            stop.bottom
         }
         Some(SkywardJob { outcome: Some(SkywardEnd::Updated(slots)), .. }) => {
             let detail = match slots.as_slice() {
-                [slot] => texts::skyward_update::in_one(l, version, slot.letter()),
-                [a, b] => texts::skyward_update::in_two(l, version, a.letter(), b.letter()),
+                [slot] => texts::skyward_update::in_one(l, slot.letter()),
+                [a, b] => texts::skyward_update::in_two(l, a.letter(), b.letter()),
                 other => unreachable!("a phone has two slots, and Skyward went into {other:?}"),
             };
-            let y = widgets::list(c, t, f, y + gap, &[standing(l.pick(texts::skyward_update::SUCCEEDED), GREEN, Icon::Install, &detail)]).bottom;
+            let y = widgets::list(c, t, f, y, &[standing(l.pick(texts::skyward_update::SUCCEEDED), GREEN, Icon::Install, &detail)]).bottom;
             let restart = widgets::list(c, t, f, y + gap, &[Row::new(l.pick(texts::installed::REBOOT_TO_RECOVERY)).icon(ORANGE, Icon::Power)]);
             out.extend(hits(&restart.rows, &[Action::RebootTo(Target::Recovery)]));
             restart.bottom
@@ -2849,9 +2845,7 @@ fn skyward_online(c: &mut Canvas, cx: &Ctx, y: f32, out: &mut Vec<Hit>) -> f32 {
         job => {
             let mut y = y;
             match job.as_ref().and_then(|j| j.outcome.as_ref()) {
-                Some(SkywardEnd::Stopped) => y = widgets::footnote(c, t, f, y, l.pick(texts::skyward_update::STOPPED)),
                 Some(SkywardEnd::LowCharge { level, charging }) => y = widgets::footnote(c, t, f, y, &fmt::low_charge(l, *level, *charging)),
-                Some(SkywardEnd::Download(why)) => y = widgets::footnote(c, t, f, y, &fmt::skyward_download_failure(l, why)),
                 Some(SkywardEnd::NotWritten(why)) => {
                     y = widgets::footnote(c, t, f, y, l.pick(texts::skyward_update::NOT_WRITTEN));
                     y = widgets::footnote(c, t, f, y, why);
@@ -2860,7 +2854,7 @@ fn skyward_online(c: &mut Canvas, cx: &Ctx, y: f32, out: &mut Vec<Hit>) -> f32 {
                     let warning = match slots.as_slice() {
                         [slot] => texts::skyward_update::partly_one(l, slot.letter()),
                         [a, b] => texts::skyward_update::partly_two(l, a.letter(), b.letter()),
-                        other => unreachable!("a phone has two slots, and Skyward was written to {other:?}"),
+                        other => unreachable!("a phone has two slots, and Skyward went into {other:?}"),
                     };
                     y = widgets::footnote(c, t, f, y, &warning);
                     y = widgets::footnote(c, t, f, y, why);
@@ -2868,13 +2862,26 @@ fn skyward_online(c: &mut Canvas, cx: &Ctx, y: f32, out: &mut Vec<Hit>) -> f32 {
                 Some(SkywardEnd::Updated(_)) => unreachable!("an update that went in shows how it did"),
                 None => {}
             }
-            let mut row = Row::new(l.pick(texts::skyward_update::DOWNLOAD_AND_UPDATE));
-            if !s.online() {
-                row = row.subtitle(l.pick(texts::update::WLAN_FIRST));
-            }
-            let update = widgets::list(c, t, f, y + gap, &[row]);
-            out.extend(hits(&update.rows, &[Action::UpdateSkyward]));
-            update.bottom
+            let data = &s.data;
+            let (storage, storage_action) = if data.storage_open() {
+                (l.pick(texts::skyward_update::CHOOSE_IN_STORAGE), Action::PickSkywardImage(Place::Storage))
+            } else if *data == Data::Erased {
+                (l.pick(texts::data::ERASED), Action::Open(Screen::Decrypt))
+            } else {
+                (l.pick(texts::decrypt::NEEDED), Action::Open(Screen::Decrypt))
+            };
+            let usb = match &s.usb_drive {
+                Some(UsbDrive::Shown) => l.pick(texts::skyward_update::CHOOSE_ON_USB_DRIVE),
+                Some(UsbDrive::Unreadable(_)) => l.pick(texts::usb_drive::UNREADABLE),
+                None => l.pick(texts::usb_drive::WANTED),
+            };
+            let rows = [
+                Row::new(l.pick(texts::skyward_update::CHOOSE_IN_STORAGE)).icon(BLUE, Icon::Phone).subtitle(storage),
+                Row::new(l.pick(texts::skyward_update::CHOOSE_ON_USB_DRIVE)).icon(PURPLE, Icon::UsbDrive).subtitle(usb),
+            ];
+            let choosers = widgets::list(c, t, f, y + gap, &rows);
+            out.extend(hits(&choosers.rows, &[storage_action, Action::PickSkywardImage(Place::UsbDrive)]));
+            choosers.bottom
         }
     }
 }
@@ -3180,8 +3187,12 @@ pub fn choose(cx: &Ctx, place: Place) -> Frame {
         }
         _ => None,
     };
-    let empty = l.pick(texts::choose::NONE);
-    listing(cx, s.folder(Screen::Choose(place)), place_name(l, place), absent, empty, Action::ChooseEntry, l.pick(texts::choose::TITLE).into())
+    let (empty, title) = if s.skyward_pick {
+        (l.pick(texts::skyward_update::NO_IMAGE), l.pick(texts::skyward_update::CHOOSE_TITLE))
+    } else {
+        (l.pick(texts::choose::NONE), l.pick(texts::choose::TITLE))
+    };
+    listing(cx, s.folder(Screen::Choose(place)), place_name(l, place), absent, empty, Action::ChooseEntry, title.into())
 }
 
 /// A folder laid out as the stock file manager lays one out: the path as
