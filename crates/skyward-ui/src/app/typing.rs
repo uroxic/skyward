@@ -105,7 +105,7 @@ impl App {
         }
         let stage = match self.modifier_on(action) {
             Some(was) => {
-                fx.extend(self.touch_feedback(HapticScene::Key, false));
+                fx.extend(self.touch_feedback(HapticScene::Key));
                 fx.extend(self.set_modifier(action, true, now));
                 KeyStage::Modifier { was, chorded: false }
             }

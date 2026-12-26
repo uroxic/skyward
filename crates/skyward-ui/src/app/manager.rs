@@ -260,7 +260,7 @@ impl App {
         self.state.file = Some(entry);
         self.state.asking_delete = false;
         self.open(Screen::FileInfo);
-        self.touch_feedback(HapticScene::LongPress, true).into_iter().collect()
+        self.touch_feedback(HapticScene::LongPress).into_iter().collect()
     }
 
     /// Have the entries of the folder shown ticked, none of them yet, or
@@ -543,7 +543,7 @@ mod tests {
         assert_eq!(tap(&mut app, &f, &i, Action::OpenEntry(1)), vec![Effect::ReadDir("/vendor".into())]);
         assert_eq!(tap(&mut app, &f, &i, Action::OpenEntry(0)), vec![Effect::ReadDir("/sdcard".into())], "a link to a folder opens like one");
         app.set_files("/vendor".into(), Ok(vec![entry("etc", folder(3))]), LISTED);
-        assert_eq!(app.key(Key::Back, 0), vec![Effect::ReadDir("/".into())], "back climbs a folder");
+        assert_eq!(without_haptic(app.key(Key::Back, 0)), vec![Effect::ReadDir("/".into())], "back climbs a folder");
         assert_eq!(app.screen(), Screen::Files);
         app.set_files("/".into(), Ok(vec![entry("vmlinux", FileKind::File), entry("init.rc", FileKind::File)]), LISTED);
         assert_eq!(tap(&mut app, &f, &i, Action::OpenEntry(1)), vec![Effect::OpenText("/init.rc".into())], "a text file opens to edit");
@@ -553,7 +553,7 @@ mod tests {
         assert_eq!(app.state.file.as_ref().map(|e| e.name.as_str()), Some("vmlinux"));
         app.key(Key::Back, 0);
         assert_eq!(app.state.file, None);
-        assert!(app.key(Key::Back, 0).is_empty(), "at the root, back leaves");
+        assert!(without_haptic(app.key(Key::Back, 0)).is_empty(), "at the root, back leaves");
         assert_eq!(app.screen(), Screen::Advanced);
     }
 
@@ -590,9 +590,9 @@ mod tests {
         app.install(Event::Finished(Outcome::Refused(Refusal::Unknown)), 0);
         tap_at(&mut app, &f, &i, Action::Back, 1000);
         assert_eq!((app.screen(), &app.state.install), (storage, &Install::Idle), "back to choose another");
-        assert_eq!(app.key(Key::Back, 1000), vec![Effect::ReadPlace(Place::Storage, String::new())], "back climbs to the top");
+        assert_eq!(without_haptic(app.key(Key::Back, 1000)), vec![Effect::ReadPlace(Place::Storage, String::new())], "back climbs to the top");
         app.set_place(Place::Storage, String::new(), Ok(Vec::new()), LISTED);
-        assert!(app.key(Key::Back, 1000).is_empty());
+        assert!(without_haptic(app.key(Key::Back, 1000)).is_empty());
         assert_eq!(app.screen(), Screen::Install, "from the top, back leaves");
     }
 
@@ -616,7 +616,7 @@ mod tests {
         assert!(app.set_usb_drive(None).is_empty());
         assert_eq!(app.state.drive.path, "", "a drive pulled out leaves nothing of its folders");
         assert!(app.frame(&f, &i).rows.is_none(), "the page waits for another");
-        assert!(app.key(Key::Back, 1000).is_empty());
+        assert!(without_haptic(app.key(Key::Back, 1000)).is_empty());
         assert_eq!(app.screen(), Screen::Install);
         let unreadable = Some(UsbDrive::Unreadable("sdg holds no filesystem the kernel reads".into()));
         assert!(app.set_usb_drive(unreadable).is_empty(), "another page reads nothing");
@@ -668,7 +668,7 @@ mod tests {
         assert_eq!(app.state.clip, None, "the entry is put down once the copy starts");
         assert_eq!(app.screen(), Screen::FileJob);
         app.file_progress((50, 100), (0, 1), 0);
-        assert_eq!(app.key(Key::Back, 0), Vec::new());
+        assert_eq!(without_haptic(app.key(Key::Back, 0)), Vec::new());
         assert_eq!(app.screen(), Screen::FileJob, "the page stays while the copy runs");
         app.file_job_ended(JobEnd::Done, 0);
         assert_eq!(app.screen(), Screen::Files);
@@ -744,7 +744,7 @@ mod tests {
         let mut app = in_sdcard(&f, &i);
         tap(&mut app, &f, &i, Action::OpenEntry(1));
         app.install(Event::Image { kind: ImageKind::Dtbo, size: 1 << 20, partitions: slotted(&["dtbo"]) }, 0);
-        assert_eq!(app.key(Key::Back, 1000), vec![Effect::Cancel]);
+        assert_eq!(without_haptic(app.key(Key::Back, 1000)), vec![Effect::Cancel]);
         assert_eq!(app.screen(), Screen::Files);
         assert!(tap_at(&mut app, &f, &i, Action::OpenEntry(1), 2000).is_empty());
         assert_eq!(toast(&app), Some("上一次安装尚未结束，请稍后再试"));
@@ -838,10 +838,10 @@ mod tests {
         tap(&mut app, &f, &i, Action::TickAll);
         assert_eq!(ticked(&app), [""; 0], "with all ticked, the button unticks them");
         tap(&mut app, &f, &i, Action::TickEntry(0));
-        assert!(app.key(Key::Back, 0).is_empty(), "back ends the ticking and climbs nowhere");
+        assert!(without_haptic(app.key(Key::Back, 0)).is_empty(), "back ends the ticking and climbs nowhere");
         assert_eq!((app.screen(), &app.state.ticked, app.state.files.path.as_str()), (Screen::Files, &None, "/sdcard"));
         assert_eq!(app.frame(&f, &i).second, Some((Glyph::More, Action::OpenFolderMenu)));
-        assert_eq!(app.key(Key::Back, 0), vec![Effect::ReadDir("/".into())], "and back again climbs as before");
+        assert_eq!(without_haptic(app.key(Key::Back, 0)), vec![Effect::ReadDir("/".into())], "and back again climbs as before");
     }
 
     #[test]
@@ -896,9 +896,9 @@ mod tests {
         assert!(touch(&mut app, terminal).is_empty(), "nor does the bar's other button answer");
         assert_eq!((app.screen(), app.state.folder_menu), (Screen::Files, false));
         tap(&mut app, &f, &i, Action::OpenFolderMenu);
-        assert!(app.key(Key::Back, 0).is_empty(), "back closes the list and climbs nowhere");
+        assert!(without_haptic(app.key(Key::Back, 0)).is_empty(), "back closes the list and climbs nowhere");
         assert_eq!((app.screen(), app.state.folder_menu, app.state.files.path.as_str()), (Screen::Files, false, "/sdcard"));
-        assert_eq!(app.key(Key::Back, 0), vec![Effect::ReadDir("/".into())], "and back again climbs as before");
+        assert_eq!(without_haptic(app.key(Key::Back, 0)), vec![Effect::ReadDir("/".into())], "and back again climbs as before");
         app.frame(&f, &i);
         assert_eq!(touch(&mut app, entry), vec![Effect::ReadDir("/sdcard/DCIM".into())], "with the list closed the folder answers again");
     }
@@ -973,7 +973,7 @@ mod tests {
         assert!(scroll > 0.0, "the folder scrolls to the one made");
         assert!(row.y - scroll >= widgets::bar_bottom(&t) && row.y + row.h - scroll <= H as f32, "which shows whole: {row:?} at {scroll}");
         assert_eq!(lit(&mut app, &f, &i), Some(Stop::Hit(Action::OpenEntry(40))), "and the keys are on it");
-        assert_eq!(app.key(Key::Back, 2000), vec![Effect::ReadDir("/".into())], "the page it was named on is gone");
+        assert_eq!(without_haptic(app.key(Key::Back, 2000)), vec![Effect::ReadDir("/".into())], "the page it was named on is gone");
     }
 
     #[test]
@@ -1257,7 +1257,7 @@ mod tests {
         assert_eq!(tap_at(&mut app, &f, &i, Action::OpenEntry(36), 2000), vec![Effect::ReadDir("/dir036".into())]);
         app.set_files("/dir036".into(), Ok(vec![entry("a", FileKind::File)]), LISTED);
         assert_eq!(app.top().1, 0.0, "a folder opened starts from its top");
-        assert_eq!(app.key(Key::Back, 3000), vec![Effect::ReadDir("/".into())]);
+        assert_eq!(without_haptic(app.key(Key::Back, 3000)), vec![Effect::ReadDir("/".into())]);
         app.set_files("/".into(), Ok(folders), LISTED);
         assert_eq!(app.top().1, 9000.0, "back up, the folder is where it was left");
     }
@@ -1282,7 +1282,7 @@ mod tests {
         app.compose(&mut c, &f, &i, "12:00", 3008);
         assert_eq!((app.title.level(3008), app.bar.level(3008)), (0.0, 0.0), "a folder opened at its top has only its large title");
         app.tick(4008);
-        assert_eq!(app.key(Key::Back, 4100), vec![Effect::ReadDir("/".into())]);
+        assert_eq!(without_haptic(app.key(Key::Back, 4100)), vec![Effect::ReadDir("/".into())]);
         app.set_files("/".into(), Ok(folders), LISTED);
         app.tick(4108);
         app.compose(&mut c, &f, &i, "12:00", 4108);
@@ -1334,7 +1334,7 @@ mod tests {
         assert_eq!(press(&mut app, Key::Power, 5000), vec![Effect::ReadDir("/dir040".into())]);
         app.set_files("/dir040".into(), Ok(vec![entry("a", FileKind::File)]), LISTED);
         assert_eq!(lit(&mut app, &f, &i), Some(Stop::Hit(Action::OpenEntry(0))), "a folder opened lights its first entry");
-        assert_eq!(app.key(Key::Back, 6000), vec![Effect::ReadDir("/".into())]);
+        assert_eq!(without_haptic(app.key(Key::Back, 6000)), vec![Effect::ReadDir("/".into())]);
         app.set_files("/".into(), Ok(folders), LISTED);
         assert_eq!(lit(&mut app, &f, &i), Some(Stop::Hit(Action::OpenEntry(40))), "back up, the folder left is lit");
     }

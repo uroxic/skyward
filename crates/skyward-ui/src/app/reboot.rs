@@ -195,7 +195,7 @@ mod tests {
         assert!(press(&mut app, Key::Power, 1000).is_empty(), "a short press on the control restarts nothing");
         app.key(Key::Power, 3000);
         app.tick(3000 + SLIDE_MS * 2);
-        assert_eq!(app.key_up(Key::Power, 3000 + SLIDE_MS * 2), vec![Effect::Reboot(Target::Edl)], "held to the end, it confirms");
+        assert_eq!(without_haptic(app.key_up(Key::Power, 3000 + SLIDE_MS * 2)), vec![Effect::Reboot(Target::Edl)], "held to the end, it confirms");
     }
 
     #[test]
@@ -255,7 +255,7 @@ mod tests {
         assert_eq!(lit(&mut app, &f, &i), choice(0), "the first choice is lit as the page opens");
         assert!(press(&mut app, Key::VolumeDown, 0).is_empty());
         assert_eq!(lit(&mut app, &f, &i), choice(1), "down moves to the next choice");
-        assert!(app.key(Key::Power, 0).is_empty(), "power takes it as it comes up");
+        assert!(without_haptic(app.key(Key::Power, 0)).is_empty(), "power takes it as it comes up");
         assert_eq!(without_haptic(app.key_up(Key::Power, 0)), vec![Effect::EnterRecovery]);
         assert!(app.display_on(), "power leaves the panel on here");
         press(&mut app, Key::VolumeUp, 0);

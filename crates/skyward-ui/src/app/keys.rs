@@ -101,7 +101,8 @@ impl App {
     pub(super) fn work(&mut self, pane: Pane, spot: Spot, now: u64) -> Vec<Effect> {
         if pane == Pane::Sidebar {
             if let Stop::Hit(Action::Open(target)) = spot.stop {
-                let fx = self.open_from_sidebar(target, now);
+                let mut fx: Vec<Effect> = self.touch_feedback(HapticScene::Click).into_iter().collect();
+                fx.extend(self.open_from_sidebar(target, now));
                 if self.screen() == target {
                     self.set_focus_pane(Pane::Detail);
                 }
@@ -121,6 +122,7 @@ impl App {
             Stop::Back => self.activate(Action::Back, now),
             Stop::Button(action) => self.activate(action, now),
             Stop::Hit(Action::Slider(which)) => {
+                let fx: Vec<Effect> = self.touch_feedback(HapticScene::Slider).into_iter().collect();
                 self.adjusting.toggle();
                 if self.adjusting {
                     let said = match which {
@@ -129,16 +131,20 @@ impl App {
                     };
                     self.say(l.pick(said), now);
                 }
-                Vec::new()
+                fx
             }
             Stop::Hit(action) => self.activate(action, now),
-            Stop::Dot(i) if self.state.pattern.last() == Some(&i) => self.drawn(now),
+            Stop::Dot(i) if self.state.pattern.last() == Some(&i) => {
+                let mut fx: Vec<Effect> = self.touch_feedback(HapticScene::Click).into_iter().collect();
+                fx.extend(self.drawn(now));
+                fx
+            }
             Stop::Dot(i) => {
                 if self.state.pattern.is_empty() {
                     self.say(l.pick(texts::toast::PATTERN_KEYS), now);
                 }
                 self.join(&self.theme(), i);
-                self.touch_feedback(HapticScene::Key, false).into_iter().collect()
+                self.touch_feedback(HapticScene::Key).into_iter().collect()
             }
         }
     }
@@ -170,7 +176,7 @@ impl App {
             if let Some(Spot { stop: Stop::Hit(Action::Slider(which)), rect, .. }) = self.lit_on(Pane::Detail) {
                 let level = self.level(which) + if down { -SLIDER_STEP } else { SLIDER_STEP };
                 self.set_level(&self.theme(), which, rect, level);
-                return self.touch_feedback(HapticScene::Slider, which == Slider::Vibration).into_iter().collect();
+                return self.touch_feedback(HapticScene::Slider).into_iter().collect();
             }
             return Vec::new();
         }
@@ -553,7 +559,7 @@ mod tests {
         let mut app = App::new(Screen::Home, W, H, PPD);
         app.frame(&f, &i);
         light_on(&mut app, &f, &i, Stop::Hit(Action::Open(Screen::Settings)));
-        assert!(app.key(Key::Power, 0).is_empty());
+        assert!(without_haptic(app.key(Key::Power, 0)).is_empty());
         assert_eq!(app.screen(), Screen::Home, "nothing happens as the key goes down");
         app.key_up(Key::Power, 0);
         assert_eq!(app.screen(), Screen::Settings, "the row opens its page as the key comes up");
@@ -620,18 +626,18 @@ mod tests {
         assert_eq!(app.deadline(1000 + CHORD_MS), Some(0), "then the knob moves while the key is held");
         app.tick(1000 + SLIDE_MS / 2);
         assert!((app.state.confirm - 0.5).abs() < 0.01, "half way after half the time: {}", app.state.confirm);
-        assert!(app.key_up(Key::Power, 1000 + SLIDE_MS / 2).is_empty(), "let go short of the end, nothing happens");
+        assert!(without_haptic(app.key_up(Key::Power, 1000 + SLIDE_MS / 2)).is_empty(), "let go short of the end, nothing happens");
         assert_eq!(app.state.confirm, 0.0, "and the knob goes back");
         app.key(Key::Power, 3000);
         app.tick(3000 + SLIDE_MS * 2);
         assert_eq!(app.state.confirm, 1.0, "the knob stops at the end");
-        assert_eq!(app.key_up(Key::Power, 3000 + SLIDE_MS * 2), vec![Effect::Reboot(TARGETS[0])], "let go there, it confirms");
+        assert_eq!(without_haptic(app.key_up(Key::Power, 3000 + SLIDE_MS * 2)), vec![Effect::Reboot(TARGETS[0])], "let go there, it confirms");
         assert_eq!(app.state.confirm, 0.0);
         app.key(Key::Power, 6000);
         app.tick(6000 + SLIDE_MS);
         app.touch(Touch::Down(0, W as f32 / 2.0, 200.0), &f, 6000 + SLIDE_MS);
         assert_eq!(app.state.confirm, 0.0, "a touch lets the knob go");
-        assert!(app.key_up(Key::Power, 6000 + SLIDE_MS).is_empty(), "and the key comes up to nothing");
+        assert!(without_haptic(app.key_up(Key::Power, 6000 + SLIDE_MS)).is_empty(), "and the key comes up to nothing");
     }
 
     #[test]
@@ -740,7 +746,7 @@ mod tests {
         app.frame(&f, &i);
         press(&mut app, Key::VolumeDown, 0);
         assert_eq!(lit(&mut app, &f, &i), Some(Stop::Hit(Action::OpenEntry(0))));
-        assert!(app.key(Key::Power, 1000).is_empty());
+        assert!(without_haptic(app.key(Key::Power, 1000)).is_empty());
         assert_eq!(app.deadline(1000), Some(1000 + CHORD_MS), "it waits for volume down first");
         assert!(app.tick(1000 + CHORD_MS).is_empty());
         assert_eq!(app.deadline(1000 + CHORD_MS), Some(1000 + LONG_PRESS_MS), "the press is timed from when it went down");
@@ -748,7 +754,7 @@ mod tests {
         assert_eq!(app.tick(1000 + LONG_PRESS_MS), vec![Effect::Haptic], "held long enough, the folder's page opens");
         assert_eq!(app.screen(), Screen::FileInfo);
         assert_eq!(app.state.file.as_ref().map(|e| e.name.as_str()), Some("vendor"));
-        assert!(app.key_up(Key::Power, 1000 + LONG_PRESS_MS + 100).is_empty(), "and the key comes up to nothing");
+        assert!(without_haptic(app.key_up(Key::Power, 1000 + LONG_PRESS_MS + 100)).is_empty(), "and the key comes up to nothing");
         app.key(Key::Back, 2000);
         assert_eq!(lit(&mut app, &f, &i), Some(Stop::Hit(Action::OpenEntry(0))));
         assert_eq!(press(&mut app, Key::Power, 3000), vec![Effect::ReadDir("/vendor".into())], "a short press goes into the folder");

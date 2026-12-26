@@ -147,17 +147,17 @@ mod tests {
     #[test]
     fn power_key_turns_the_panel_off_and_on() {
         let mut app = App::new(Screen::Home, W, H, PPD);
-        assert!(app.key(Key::Power, 0).is_empty());
+        assert!(without_haptic(app.key(Key::Power, 0)).is_empty());
         assert_eq!(app.panel(0), Some(START_BRIGHTNESS), "it waits for volume down first");
         assert_eq!(app.deadline(0), Some(CHORD_MS));
         assert_eq!(app.tick(CHORD_MS), vec![Effect::Ticks], "held on alone, it turns the panel off, ticking the motor");
         assert!(!app.display_on());
-        assert!(app.key_up(Key::Power, CHORD_MS + 50).is_empty());
-        assert!(app.key(Key::Power, CHORD_MS + 60).is_empty());
+        assert!(without_haptic(app.key_up(Key::Power, CHORD_MS + 50)).is_empty());
+        assert!(without_haptic(app.key(Key::Power, CHORD_MS + 60)).is_empty());
         assert_eq!(app.panel(CHORD_MS + 60), Some(START_BRIGHTNESS));
-        assert!(app.key_up(Key::Power, CHORD_MS + 100).is_empty());
-        assert!(app.key(Key::Power, 1000).is_empty());
-        assert_eq!(app.key_up(Key::Power, 1050), vec![Effect::Ticks]);
+        assert!(without_haptic(app.key_up(Key::Power, CHORD_MS + 100)).is_empty());
+        assert!(without_haptic(app.key(Key::Power, 1000)).is_empty());
+        assert_eq!(without_haptic(app.key_up(Key::Power, 1050)), vec![Effect::Ticks]);
         assert!(!app.display_on(), "let go sooner, it turns the panel off then");
     }
 
@@ -182,12 +182,12 @@ mod tests {
         let mut app = App::new(Screen::Home, W, H, PPD);
         app.frame(&f, &i);
         app.state.vibrate = true;
-        assert!(app.key(Key::Power, 0).is_empty());
+        assert!(without_haptic(app.key(Key::Power, 0)).is_empty());
         let shot = vec![Effect::Haptic, Effect::Screenshot { storage: false }];
         assert_eq!(app.key(Key::VolumeDown, CHORD_MS - 1), shot, "volume down follows in time");
         assert_eq!(app.chord, None, "nothing is left waiting");
         assert!(app.tick(1000).is_empty());
-        assert!(app.key_up(Key::Power, 1000).is_empty());
+        assert!(without_haptic(app.key_up(Key::Power, 1000)).is_empty());
         assert!(app.key_up(Key::VolumeDown, 1010).is_empty());
         assert!(app.display_on(), "the power key did not turn the panel off");
         assert!(!app.keys, "nor did volume down light a control");
@@ -195,7 +195,7 @@ mod tests {
         assert!(app.key(Key::VolumeDown, 2000).is_empty());
         assert_eq!(app.key(Key::Power, 2100), shot);
         assert!(app.key_up(Key::VolumeDown, 2150).is_empty());
-        assert!(app.key_up(Key::Power, 2200).is_empty());
+        assert!(without_haptic(app.key_up(Key::Power, 2200)).is_empty());
         assert!(app.display_on());
         assert!(!app.keys);
         // Without a tap of the motor where the settings turn it off, and into
@@ -216,7 +216,7 @@ mod tests {
         assert!(app.tick(CHORD_MS).is_empty());
         assert!(app.keys, "then lights a control on its own");
         assert_eq!(lit(&mut app, &f, &i), Some(Stop::Hit(Action::Open(Screen::Search))));
-        assert!(app.key(Key::Power, CHORD_MS + 10).is_empty(), "the power key came too late");
+        assert!(without_haptic(app.key(Key::Power, CHORD_MS + 10)).is_empty(), "the power key came too late");
         assert!(app.key_up(Key::VolumeDown, CHORD_MS + 20).is_empty());
         assert!(app.tick(CHORD_MS * 2 + 10).is_empty());
         assert_eq!(app.screen(), Screen::Home, "the power key waits on the control lit until it comes up");
@@ -485,9 +485,9 @@ mod tests {
         // it again or act.
         app.key(Key::Power, 100);
         assert!(app.display_on());
-        assert!(app.key(Key::Power, 300).is_empty());
+        assert!(without_haptic(app.key(Key::Power, 300)).is_empty());
         assert!(app.display_on(), "a second power press did not turn it off");
-        assert!(app.key(Key::Back, 350).is_empty());
+        assert!(without_haptic(app.key(Key::Back, 350)).is_empty());
         assert_eq!(app.screen(), Screen::Reboot, "back did not go back");
         // Past the guard, power turns it off as usual.
         press(&mut app, Key::Power, 600);
@@ -562,7 +562,7 @@ mod tests {
     fn an_install_ending_after_its_page_was_left_keeps_the_panel_dark() {
         let (f, i) = (fonts(), info());
         let mut app = sideloading(&f, &i);
-        assert_eq!(app.key(Key::Back, 0), vec![Effect::Cancel]);
+        assert_eq!(without_haptic(app.key(Key::Back, 0)), vec![Effect::Cancel]);
         press(&mut app, Key::Power, 10);
         app.install(Event::Finished(Outcome::Cancelled), 20);
         assert!(!app.display_on());

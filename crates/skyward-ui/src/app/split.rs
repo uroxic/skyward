@@ -547,7 +547,7 @@ impl App {
             return fx;
         }
         if let Some(Action::Open(target)) = tap_action {
-            fx.extend(self.touch_feedback(HapticScene::Click, false));
+            fx.extend(self.touch_feedback(HapticScene::Click));
             fx.extend(self.open_from_sidebar(target, now));
         }
         fx
@@ -1026,7 +1026,7 @@ mod tests {
             }
         }
         assert_eq!(lit(&mut app, &f, &i), Some(Stop::Hit(Action::Open(Screen::Settings))));
-        assert!(app.key(Key::Power, 4000).is_empty());
+        assert!(without_haptic(app.key(Key::Power, 4000)).is_empty());
         assert_eq!(app.screen(), Screen::About, "power triggers on key_up");
         app.key_up(Key::Power, 4020);
         assert_eq!(app.screen(), Screen::Settings);

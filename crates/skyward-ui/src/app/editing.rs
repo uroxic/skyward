@@ -267,7 +267,7 @@ impl App {
         self.ed_mut().select_word(row, col);
         self.last_tap = None;
         self.redraw_editor(before);
-        self.touch_feedback(HapticScene::LongPress, true).into_iter().collect()
+        self.touch_feedback(HapticScene::LongPress).into_iter().collect()
     }
 
     /// A finger came down at `x`, `y` on the handle of the selection's

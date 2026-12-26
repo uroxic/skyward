@@ -4,19 +4,14 @@
 use super::*;
 
 impl App {
-    /// Phones without haptic profiles still use the original click for touch
-    /// feedback; a slider only cues on release of the intensity slider.
-    pub(super) fn touch_feedback(&self, scene: HapticScene, existing: bool) -> Option<Effect> {
+    /// Feedback for a control or gesture, muted when the touch vibration
+    /// switch is off. Phones with profiles get a scene-specific waveform;
+    /// the others get the original click.
+    pub(super) fn touch_feedback(&self, scene: HapticScene) -> Option<Effect> {
         if !self.state.vibrate {
             return None;
         }
-        if self.detailed_haptics {
-            Some(Effect::HapticScene(scene))
-        } else if (scene == HapticScene::Slider || scene == HapticScene::Back) && !existing {
-            None
-        } else {
-            Some(Effect::Haptic)
-        }
+        if self.detailed_haptics { Some(Effect::HapticScene(scene)) } else { Some(Effect::Haptic) }
     }
 
     /// A control activated by the user, with feedback before its work starts.
@@ -29,7 +24,7 @@ impl App {
             _ => Some(HapticScene::Click),
         };
         let mut fx = self.act(action, now);
-        if let Some(cue) = scene.and_then(|scene| self.touch_feedback(scene, false)) {
+        if let Some(cue) = scene.and_then(|scene| self.touch_feedback(scene)) {
             fx.insert(0, cue);
         }
         fx
@@ -39,9 +34,9 @@ impl App {
     /// while moving too quickly for short pulses to be distinct.
     fn slider_feedback(&mut self, which: Slider, now: u64, released: bool) -> Option<Effect> {
         if !self.detailed_haptics {
-            return self.touch_feedback(HapticScene::Slider, released && which == Slider::Vibration);
+            return released.then(|| self.touch_feedback(HapticScene::Slider)).flatten();
         }
-        let cue = self.touch_feedback(HapticScene::Slider, false)?;
+        let cue = self.touch_feedback(HapticScene::Slider)?;
         let detent = (self.level(which) * 10.0).round() as u8;
         if self.slider_haptic.is_some_and(|(last, at)| last == detent || (!released && now.saturating_sub(at) < 80)) {
             return None;
@@ -258,7 +253,7 @@ impl App {
                         self.state.pattern.clear();
                         self.trace(&t, x, y + scroll);
                         if !self.state.pattern.is_empty() {
-                            fx.extend(self.touch_feedback(HapticScene::Key, false));
+                            fx.extend(self.touch_feedback(HapticScene::Key));
                         }
                         Drag::Pattern
                     }
@@ -353,7 +348,7 @@ impl App {
                     // A tap of the motor as the `<` appears, as the system
                     // gives.
                     if ready && !armed {
-                        fx.extend(self.touch_feedback(HapticScene::Back, true));
+                        fx.extend(self.touch_feedback(HapticScene::Back));
                     }
                     self.drag = Drag::Edge { start, from_left, armed: ready, x, cy };
                     self.dirty = true;
@@ -373,7 +368,7 @@ impl App {
                     let before = self.state.pattern.len();
                     self.trace(&t, x, y + scroll);
                     if self.state.pattern.len() > before {
-                        fx.extend(self.touch_feedback(HapticScene::Key, false));
+                        fx.extend(self.touch_feedback(HapticScene::Key));
                     }
                     self.drag = Drag::Pattern;
                 }
@@ -463,7 +458,7 @@ impl App {
                     self.state.confirm = 0.0;
                     self.repaint_confirm(&t, f, which, track);
                     if done {
-                        fx.extend(self.touch_feedback(HapticScene::Click, false));
+                        fx.extend(self.touch_feedback(HapticScene::Click));
                         fx.extend(self.confirmed(which, now));
                     }
                 }
@@ -683,6 +678,7 @@ impl App {
                 let done = self.state.confirm > SLID;
                 self.let_knob_go(which, track);
                 if done {
+                    fx.extend(self.touch_feedback(HapticScene::Click));
                     fx.extend(self.confirmed(which, now));
                 } else {
                     self.say(self.state.lang.pick(texts::toast::HOLD_POWER), now);
@@ -886,6 +882,45 @@ mod tests {
         app.touch(Touch::Up(0), &f, 24);
         assert_eq!(app.screen(), Screen::Home);
         assert_eq!(app.deadline(24), app.idle_due(), "nothing left on screen to settle");
+    }
+
+    #[test]
+    fn every_haptic_scene_follows_the_touch_vibration_switch() {
+        let mut app = App::new(Screen::Settings, W, H, PPD);
+        for scene in [
+            HapticScene::Click,
+            HapticScene::Key,
+            HapticScene::Back,
+            HapticScene::Switch,
+            HapticScene::Slider,
+            HapticScene::LongPress,
+            HapticScene::ScreenOff,
+        ] {
+            assert_eq!(app.touch_feedback(scene), Some(Effect::Haptic));
+            app.state.vibrate = false;
+            assert_eq!(app.touch_feedback(scene), None);
+            app.state.vibrate = true;
+        }
+    }
+
+    #[test]
+    fn the_back_button_taps_the_motor_when_touch_vibration_is_on() {
+        let (f, i) = (fonts(), info());
+        let mut app = opened(Screen::Settings, &f, &i);
+        app.frame(&f, &i);
+        let back = widgets::back_rect(&app.theme()).centre();
+        let mut fx = app.touch(Touch::Down(0, back.0, back.1), &f, 0);
+        fx.extend(app.touch(Touch::Up(0), &f, 0));
+        assert_eq!(fx, [Effect::Haptic], "the back button answers with one tap");
+        assert_eq!(app.screen(), Screen::Home);
+        let mut app = opened(Screen::Settings, &f, &i);
+        app.frame(&f, &i);
+        app.state.vibrate = false;
+        let back = widgets::back_rect(&app.theme()).centre();
+        let mut fx = app.touch(Touch::Down(0, back.0, back.1), &f, 0);
+        fx.extend(app.touch(Touch::Up(0), &f, 0));
+        assert!(fx.is_empty(), "with touch vibration off, going back is quiet");
+        assert_eq!(app.screen(), Screen::Home);
     }
 
     #[test]

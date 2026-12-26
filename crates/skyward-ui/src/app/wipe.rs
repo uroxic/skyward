@@ -449,7 +449,7 @@ mod tests {
         let looked = vec![Effect::FindBackups { storage: true, usb: false }, Effect::MeasureWipe];
         assert_eq!(tap(&mut app, &f, &i, Action::Open(Screen::FactoryReset)), looked);
         assert_eq!(app.state.sizes.of(Part::Media), Some(9_000_000_000), "what was measured stays shown while it is measured anew");
-        assert!(app.key(Key::Back, 0).is_empty(), "the reset page has measured for the page under it");
+        assert!(without_haptic(app.key(Key::Back, 0)).is_empty(), "the reset page has measured for the page under it");
         app.erase_started(false, false, vec![Part::Art]);
         app.erase_ended(Ok(()), 0);
         assert_eq!(app.state.sizes, Sizes::default(), "what was measured is of the partition before it was wiped");
@@ -469,7 +469,7 @@ mod tests {
         assert_eq!(app.screen(), Screen::Decrypt);
         app.state.data = Data::Open;
         let looked = vec![Effect::FindBackups { storage: true, usb: false }, Effect::MeasureWipe];
-        assert_eq!(app.key(Key::Back, 0), looked, "the backups are looked for and the parts measured now that they can be read");
+        assert_eq!(without_haptic(app.key(Key::Back, 0)), looked, "the backups are looked for and the parts measured now that they can be read");
         assert_eq!(app.screen(), Screen::FactoryReset);
         assert_eq!((app.state.sizes.of, app.state.sizes.of(Part::Data)), (Some((true, true)), None), "a partition open further is measured from nothing");
         assert_eq!(app.state.reset_keep, Some(Keep::Storage), "what was chosen stays chosen");

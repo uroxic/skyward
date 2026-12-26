@@ -623,13 +623,13 @@ mod tests {
         assert!((app.panel(0).unwrap() - brightness_at(0.25)).abs() < 1e-5);
         assert!(app.touch(Touch::Move(0, track.x + track.h / 2.0 + travel * 0.75, y + 40.0), &f, 0).is_empty());
         assert!((app.panel(0).unwrap() - brightness_at(0.75)).abs() < 1e-5);
-        assert!(app.touch(Touch::Up(0), &f, 0).is_empty(), "the panel shows the brightness");
+        assert_eq!(app.touch(Touch::Up(0), &f, 0), vec![Effect::Haptic], "the panel shows the brightness and the motor taps once");
         assert_eq!(app.state.brightness, brightness_at(0.75));
         assert!(app.touch(Touch::Down(0, track.x, y), &f, 0).is_empty());
         assert_eq!(app.panel(0), Some(MIN_BRIGHTNESS), "the left end is the floor");
         assert!(app.touch(Touch::Move(0, track.x + track.w, y), &f, 0).is_empty());
         assert_eq!(app.panel(0), Some(1.0), "the right end is the normal maximum");
-        assert!(app.touch(Touch::Up(0), &f, 0).is_empty());
+        assert_eq!(app.touch(Touch::Up(0), &f, 0), vec![Effect::Haptic]);
     }
 
     #[test]
